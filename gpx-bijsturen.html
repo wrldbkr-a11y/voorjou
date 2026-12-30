@@ -748,7 +748,7 @@ body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
 
 <div class="rij">
 <label>Afwijken tot<select id="cor"><option value="500">500 m</option><option value="1000" selected>1 km</option><option value="2000">2 km</option></select></label>
-<label>Hoogstens langer<select id="cap"><option value="1.05">5%</option><option value="1.1">10%</option><option value="1.2" selected>20%</option><option value="1.35">35%</option></select></label>
+<label>Hoogstens langer<select id="cap"><option value="1.05">5%</option><option value="1.1" selected>10%</option><option value="1.2">20%</option><option value="1.35">35%</option></select></label>
 </div>
 <fieldset><legend>De paden zijn nu</legend>
 <div class="seg">
@@ -1081,14 +1081,14 @@ function volgOrigineel(net,p){
   const pad=zoek(net,kF,kB,maakPoorten(net,p,400,60),3000,2500);
   return pad&&snoei(net,pad,150);
 }
-function stuur(net,poorten,lam,tr,w,r,extra){
+function stuur(net,poorten,lam,tr,w,r,extra,dp=1){
   const kk=net.E.hf?KLIM[klim()][0]*Math.exp(Math.abs(lam)/2):0;
   const E=net.E,kF=new Float64Array(net.M),kB=new Float64Array(net.M),v=Math.exp(lam),o=Math.exp(-lam);
   const f={droog:[v,o,o*1.7+.3,o*2.2+1,o*3+3,o*8+40],gewoon:[v,o,o*1.3+.1,o*2+.6,o*4+8,o*6+30],nat:[v,o,o*1.6+.3,o*2.6+1.2,o*7+25,o*6+25]}[w];
-  for(let i=0;i<net.M;i++){const c=E.len[i]*(E.oke&&E.oke[i]?Math.min(E.druk[i],1.5):E.druk[i])*f[E.kl[i]]*(E.dist[i]>25?tr:1)*(E.mijd&&E.mijd[i]?80:1)*(extra?extra[i]:1)+4;kF[i]=(c+(kk?kk*E.hf[i]:0))*(E.vf[i]?40:1);kB[i]=(c+(kk?kk*E.hb[i]:0))*(E.vb[i]?40:1)}
+  for(let i=0;i<net.M;i++){const c=E.len[i]*(E.oke&&E.oke[i]?Math.min(E.druk[i],1.5):dp===1?E.druk[i]:Math.pow(E.druk[i],dp))*f[E.kl[i]]*(E.dist[i]>25?tr:1)*(E.mijd&&E.mijd[i]?80:1)*(extra?extra[i]:1)+4;kF[i]=(c+(kk?kk*E.hf[i]:0))*(E.vf[i]?40:1);kB[i]=(c+(kk?kk*E.hb[i]:0))*(E.vb[i]?40:1)}
   const pad=zoek(net,kF,kB,poorten,r*4*Math.max(v,o));
   if(!pad)return null;
-  snoei(net,pad,150,net.keer,r*2.5);if(!pad.length)return null;return {pad,lam,tr,...meet(net,pad)};
+  snoei(net,pad,150,net.keer,r*2.5);if(!pad.length)return null;return {pad,lam,tr,dp,...meet(net,pad)};
 }
 
 /* ---------- kaartgegevens ophalen ---------- */
@@ -1464,30 +1464,34 @@ async function reken1(){
   if(reeksKey!==rk){
     pasToe(net,w);orig=meet(net,net.orig);
     const poorten=poortenVoor(net,Math.max(1500,cor*2.5),r);reeks=[];reeks.poorten=poorten;
-    for(let l=-1.8;l<=1.81;l+=.3){status("Routes vergelijken ("+Math.round((l+1.8)/3.6*100)+"%)…");await slaap(5);for(const tr of [1,1.6]){const x=stuur(net,poorten,l,tr,w,r);if(x)reeks.push(x)}}
+    for(let l=-1.8;l<=1.81;l+=.3){status("Routes vergelijken ("+Math.round((l+1.8)/3.6*100)+"%)…");await slaap(5);for(const tr of [1,1.6]){const x=stuur(net,poorten,l,tr,w,r);if(x)reeks.push(x)}
+      if(Math.round((l+1.8)/.3)%2===0)for(const dp of [.6,.3]){await slaap(0);const x=stuur(net,poorten,l,1.6,w,r,null,dp);if(x)reeks.push(x)}}
+    reeks.push({pad:net.orig,lam:0,tr:0,dp:0,...meet(net,net.orig)}); // het origineel past altijd binnen de lengte
     if(!reeks.length)throw Error("Ik vond geen doorlopende route. Laat een grotere afwijking toe.");
     reeksKey=rk;
   }
-  const max=ritKm?ritKm*1050:Math.min(orig.L,lengte(route)*1.03)*cap;
+  const max=ritKm?ritKm*1050:vast&&vast.kort?vast.kort*cap:Math.min(orig.L,lengte(route)*1.03)*cap;
   const ok=()=>{const a=reeks.filter(x=>x.L<=max);return a.length?a:[reeks.reduce((a,b)=>b.L<a.L?b:a)]};
   const last=x=>(9*x.k[5]+(w==="nat"?3:1.5)*x.k[4]+.25*x.k[3])/x.L; // mul zand, modder en zachte stukken wegen altijd mee
   const score=x=>last(x)+(ritKm&&x.L<ritKm*900?(ritKm*900-x.L)/ritKm/1000*3:0)+(ritKm?2*x.db/x.L:0)+(2*x.gw+.1*x.lg+1.2*x.tl+KLIM[klim()][1]*x.in_)/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-x.u:m==="P"?x.u:Math.abs(x.u-doel)*2);
   const kies=()=>ok().reduce((a,b)=>{const d=score(b)-score(a);return d<-.005||Math.abs(d)<=.005&&b.L<a.L?b:a});
   // verfijn rond het doel of rond de grens van de toegelaten lengte
   for(let i=0;i<5;i++){
-    const nu=kies(),rij=reeks.filter(x=>x.tr===nu.tr).sort((a,b)=>a.lam-b.lam),j=rij.indexOf(nu);let paar=null;
+    const nu=kies(),rij=reeks.filter(x=>x.tr===nu.tr&&x.dp===nu.dp).sort((a,b)=>a.lam-b.lam),j=rij.indexOf(nu);let paar=null;
     if(m==="X"&&Math.abs(rij[j].u-doel)<.015)break;
     const kant=m==="U"||m==="X"&&rij[j].u<doel?1:-1,b=rij[j+kant];
     if(b&&Math.abs(b.lam-rij[j].lam)>.02)paar=(b.lam+rij[j].lam)/2;
-    if(paar===null)break;const x=stuur(net,reeks.poorten,paar,nu.tr,w,r);if(!x)break;reeks.push(x);await slaap(0);
+    if(paar===null)break;const x=stuur(net,reeks.poorten,paar,nu.tr,w,r,null,nu.dp);if(!x)break;reeks.push(x);await slaap(0);
   }
+  // en zo weinig mogelijk grote weg binnen de toegelaten lengte
+  {const nu=kies();if(nu.tr&&nu.dp<1){let a=nu.dp,b=nu.dp<.6?.6:1;for(let i=0;i<4;i++){const d=(a+b)/2,x=stuur(net,reeks.poorten,nu.lam,nu.tr,w,r,null,d);if(!x)break;reeks.push(x);if(x.L<=max)a=d;else b=d;await slaap(0)}}}
   // te lang na elkaar langs een drukke baan: die stukken duurder maken en opnieuw zoeken
   let extra=null;
   for(let i=0;i<4;i++){
     const nu=kies(),bron=extra&&reeks[reeks.length-1].x?reeks[reeks.length-1]:nu,tl=teLang(net,bron.pad);if(!tl.length)break;
     status("Lange stukken langs drukke wegen inkorten…");await slaap(5);
     extra=extra||new Float32Array(net.M).fill(1);for(const q of tl)for(const w of q.w)extra[w]*=2;
-    const x=stuur(net,reeks.poorten,nu.lam,nu.tr,w,r,extra);if(!x)break;x.x=1;reeks.push(x);
+    const x=stuur(net,reeks.poorten,nu.lam,nu.tr||1.6,w,r,extra,nu.dp);if(!x)break;x.x=1;reeks.push(x);
   }
   nieuw=kies();reeks=Object.assign(reeks.filter(x=>!x.x),{poorten:reeks.poorten});toon(m,doel,max);toonEigen();
 }
@@ -1641,12 +1645,14 @@ async function legRoute(pt,los){ // kortste rustige route langs alle punten; daa
     n.keer=null;const po=pt.map(q=>maakPoorten(n,[q,[q[0]+1e-7,q[1]]],1e3,100)[0]),kF=new Float64Array(n.M),kB=new Float64Array(n.M),E=n.E;
     if(los)for(let i=1;i<pt.length-1;i++){const l=[];for(let j=0;j<n.N;j++)if(n.hoofd[j]&&afst(...pt[i],n.la[j],n.lo[j])<los)l.push(j);if(l.length)po[i]=l;else po[i]=null}
     pt.forEach((q,i)=>{if(!po[i])throw Error("Bij punt "+(i+1)+" vind ik geen weg in de buurt.");if(los&&i&&i<pt.length-1)return;const a=afst(q[0],q[1],n.la[po[i][0]],n.lo[po[i][0]]);if(a>1500)throw Error("Bij punt "+(i+1)+" vind ik geen weg in de buurt. Verplaats dat punt.")});
-    for(let i=0;i<n.M;i++){const c=E.len[i]*E.druk[i]*[1,1.05,1.3,2.2,3,6][E.kl[i]]+4;kF[i]=c*(E.vf[i]?40:1);kB[i]=c*(E.vb[i]?40:1)}
+    const prijs=dp=>{for(let i=0;i<n.M;i++){const c=E.len[i]*(dp?Math.pow(E.druk[i],dp)*[1,1.05,1.3,2.2,3,6][E.kl[i]]:1)+4;kF[i]=c*(E.vf[i]?40:1);kB[i]=c*(E.vb[i]?40:1)}};prijs(1);
     if(los){const pad=zoek(n,kF,kB,po,1e9);if(!pad||!pad.length)continue;snoei(n,pad,1e9);const l=[];for(const e of pad){let g=E.geo[e>>1];if(e&1)g=g.slice().reverse();l.push(...(l.length?g.slice(1):g))}if(l.length>1){l.dub=dubbel(n,pad)/lengte(l);return l}continue}
-    const uit=[];vast=[];let ok=true;
-    for(let i=1;i<po.length&&ok;i++){if(po[i][0]===po[i-1][0])continue;const pad=zoek(n,kF,kB,[po[i-1],po[i]],1e9);if(!pad||!pad.length){ok=false;break}
-      const l=[];for(const e of pad){let g=E.geo[e>>1];if(e&1)g=g.slice().reverse();l.push(...(l.length?g.slice(1):g))}vast.push(l);uit.push(...(uit.length?l.slice(1):l))}
-    if(ok&&uit.length>1){if(lengte(uit)>250000)throw Error("Deze route wordt langer dan 250 km. Gebruik minder punten.");return uit}
+    let uit=null,ok=true,kort=0;
+    const trek=()=>{const u=[],v=[];for(let i=1;i<po.length;i++){if(po[i][0]===po[i-1][0])continue;const pad=zoek(n,kF,kB,[po[i-1],po[i]],1e9);if(!pad||!pad.length)return null;
+      const l=[];for(const e of pad){let g=E.geo[e>>1];if(e&1)g=g.slice().reverse();l.push(...(l.length?g.slice(1):g))}v.push(l);u.push(...(u.length?l.slice(1):l))}return {u,v,L:lengte(u)}};
+    prijs(0);const k0=trek();ok=!!k0;
+    if(ok){kort=k0.L;for(const dp of [1,.75,.55,.35,.2,0]){prijs(dp);const t=trek();if(t&&(t.L<=kort*1.1||!dp)){uit=t.u;vast=t.v;vast.kort=kort;break}}}
+    if(ok&&uit&&uit.length>1){if(lengte(uit)>250000)throw Error("Deze route wordt langer dan 250 km. Gebruik minder punten.");return uit}
   }
   throw Error("Ik vind geen doorlopende weg tussen al je punten. Zet een extra punt, bijvoorbeeld bij een brug.");
 }
