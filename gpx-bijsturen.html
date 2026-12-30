@@ -685,7 +685,7 @@ legend{font-weight:600;padding:0;margin-bottom:6px}
 .seg label{flex:1;text-align:center;cursor:pointer;border-left:1px solid var(--line)}
 .seg label:first-child{border-left:0}
 .seg input{position:absolute;opacity:0}
-.seg span{display:block;padding:10px 4px}
+.seg label{display:flex}.seg span{flex:1;display:flex;align-items:center;justify-content:center;padding:10px 4px}
 .seg input:checked+span{background:var(--acc);color:#fff;font-weight:600}
 .seg input:focus-visible+span{outline:3px solid #9cc7a5;outline-offset:-3px}
 #pctRij{margin-top:10px}
@@ -712,6 +712,7 @@ i.k{display:inline-block;width:18px;height:6px;border-radius:3px;margin-right:8p
 .bron{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
 path.leaflet-interactive:focus{outline:none}
 .dag{display:block;margin-top:18px;font-weight:600}.dag input{font:inherit;font-weight:400;padding:8px;margin-left:6px;border:1px solid #9fb096;border-radius:8px;background:#fff;color:inherit}
+#werf{border:1px solid #d0261c;border-radius:9px;padding:10px 12px;margin-top:12px;background:#fff}#werf .w{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}#werf .oord{display:flex;gap:6px}#werf button{margin-top:6px;padding:9px 6px;font-size:.9rem}
 .alarm{background:#fff3d6;border:1px solid #e08a00;border-radius:9px;padding:10px 12px;margin:0 0 12px}
 #prof{margin-top:14px}#pSvg{width:100%;height:auto;display:block;cursor:crosshair;touch-action:pan-y}#pSvg text{font-size:10px;fill:var(--mut)}#pTxt{margin:4px 0 0}
 #kijk,#stip{position:fixed;z-index:1200;right:12px;bottom:26px;left:392px;max-width:560px;margin:auto;background:#fff;border:1px solid #9fb096;border-radius:12px;padding:10px 12px;box-shadow:0 3px 14px #0004}
@@ -775,6 +776,7 @@ body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
 <button id="go" disabled>Stuur mijn route bij</button>
 <div id="status" role="status" aria-live="polite"></div>
 <div id="bodem" class="klein"></div>
+<div id="werf" hidden></div>
 <div id="res" hidden>
 <table><thead><tr><th>Ondergrond</th><th id="thO">Origineel</th><th>Nieuw</th></tr></thead><tbody id="tb"></tbody></table>
 <div id="prof" hidden><svg id="pSvg" viewBox="0 0 340 120" role="img" aria-label="Hoogteprofiel van de nieuwe en de originele route"></svg><p class="klein" id="pTxt" aria-live="polite"></p></div>
@@ -1419,12 +1421,16 @@ async function haalWerken(p,cor,dag){ // null als de dienst niet antwoordt
   return null;
 }
 function zetWerken(net,w){ // een weg is dicht als hij echt door het werfvlak loopt, niet als hij het enkel kruist
-  const E=net.E;E.toe=new Int32Array(net.M);net.werk=w;const C=.01,g=new Map();
+  const E=net.E;E.werf=new Int32Array(net.M);net.werk=w;const C=.01,g=new Map();
   w.forEach((x,i)=>{for(let a=Math.floor(x.n[0]/C);a<=x.n[2]/C;a++)for(let b=Math.floor(x.n[1]/C);b<=x.n[3]/C;b++){const k=a*1e5+b;(g.get(k)||g.set(k,[]).get(k)).push(i)}});
   if(w.length)for(let i=0;i<net.M;i++){const ps=verdicht(E.geo[i],5),t=new Map();
     for(const p of ps)for(const j of g.get(Math.floor(p[1]/C)*1e5+Math.floor(p[0]/C))||[]){const x=w[j];if(p[1]<x.n[0]||p[1]>x.n[2]||p[0]<x.n[1]||p[0]>x.n[3])continue;if(inRing(x.g[0],p[0],p[1])&&!x.g.slice(1).some(r=>inRing(r,p[0],p[1])))t.set(j,(t.get(j)||0)+1)}
-    for(const [j,n] of t)if(n*5>=15||n>=ps.length*.6&&E.len[i]>4){E.toe[i]=j+1;break}}
+    for(const [j,n] of t)if(n*5>=15||n>=ps.length*.6&&E.len[i]>4){E.werf[i]=j+1;break}}
+  zetToe(net);
 }
+const door=new Set(); // afsluitingen waar je toch door wilt
+function zetToe(net){net.E.toe=net.E.werf.map(j=>j&&door.has(net.werk[j-1].id)?0:j)}
+function wisselDoor(id){if(bezig||!net)return;door.has(id)?door.delete(id):door.add(id);zetToe(net);reeksKey="";kaart.closePopup();toonWerken();reken()}
 /* ---------- eigen oordelen ---------- */
 const OORDEEL={vermijd:"Vermijden",mul:"Mul zand",modder:"Modder",goed:"Goed te doen"};
 let eigen=[];try{eigen=JSON.parse(localStorage.getItem("gpx-bijsturen-oordelen"))||[]}catch(e){}
@@ -1481,7 +1487,7 @@ async function laad(f){
     if(L0<1000)throw Error("Deze route is korter dan 1 km.");
     route=p;vast=null;ritKm=0;wisVia();zetCap("1.1");stip=[];lStip.clearLayers();$("teken").textContent="Of stippel zelf een route of rondrit uit";naam=f.name.replace(/\.[^.]+$/,"");net=null;netKey="";reeksKey="";nieuw=null;
     $("naam").textContent=f.name;$("naam2").textContent=km(L0)+" km. Tik voor een ander bestand.";
-    lOud.clearLayers();lNieuw.clearLayers();$("res").hidden=true;lProf.clearLayers();lWerk.clearLayers();
+    lOud.clearLayers();lNieuw.clearLayers();$("res").hidden=true;$("werf").hidden=true;lProf.clearLayers();lWerk.clearLayers();
     L.polyline(p,{color:"#222",weight:4,opacity:.75}).addTo(lOud);
     kaart.fitBounds(L.latLngBounds(p),{padding:[20,20]});
     $("go").disabled=false;$("go").hidden=false;status("");
@@ -1492,7 +1498,7 @@ async function reken(){
   if(bezig){opnieuw=true;return}
   bezig=true;$("go").disabled=true;$("dl").disabled=true;
   try{do{opnieuw=false;await reken1()}while(opnieuw);$("go").hidden=true}
-  catch(e){console.error(e);status(e.message,true);$("go").hidden=false;$("res").hidden=true;lNieuw.clearLayers();nieuw=null}
+  catch(e){console.error(e);status(e.message,true);$("go").hidden=false;$("res").hidden=true;$("werf").hidden=true;lNieuw.clearLayers();nieuw=null}
   bezig=false;$("go").disabled=false;$("dl").disabled=!nieuw;
 }
 async function reken1(){
@@ -1578,8 +1584,17 @@ async function reken1(){
 }
 const lWerk=L.layerGroup().addTo(kaart);
 function toonWerken(){
-  lWerk.clearLayers();const dt=x=>new Date(x).toLocaleDateString("nl-BE",{day:"numeric",month:"short",year:"numeric"}),gebruikt=new Set(net.E.toe);
-  net.werk.forEach((w,i)=>{if(gebruikt.has(i+1))L.polygon(w.g.map(r=>r.map(q=>[q[1],q[0]])),{color:"#d0261c",weight:2,fillOpacity:.35,bubblingMouseEvents:false}).bindPopup("<b>Geen doorgang voor fietsers</b><br>"+xml(w.wat.slice(0,220))+"<br><span class='klein'>"+dt(w.van)+" tot "+dt(w.tot)+", "+xml(w.wie)+"</span>").addTo(lWerk)});
+  lWerk.clearLayers();const gebruikt=new Set(net.E.werf);
+  net.werk.forEach((w,i)=>{if(gebruikt.has(i+1))L.polygon(w.g.map(r=>r.map(q=>[q[1],q[0]])),{color:door.has(w.id)?"#e08a00":"#d0261c",weight:2,fillOpacity:.35,bubblingMouseEvents:false}).bindPopup(()=>{const d=document.createElement("div");d.className="oordeel";d.innerHTML="<b>Geen doorgang voor fietsers</b><br>"+werfTekst(w);d.append(doorKnop(w.id));return d}).addTo(lWerk)});
+}
+const werfTekst=w=>{const dt=x=>new Date(x).toLocaleDateString("nl-BE",{day:"numeric",month:"short",year:"numeric"});return xml(w.wat.replace(/\s+/g," ").slice(0,180))+"<br><span class='klein'>"+dt(w.van)+" tot "+dt(w.tot)+", "+xml(w.wie)+"</span>"};
+function doorKnop(id){const b=document.createElement("button");b.className="licht";b.textContent=door.has(id)?"Toch omzeilen":"Toch doorrijden";b.onclick=()=>wisselDoor(id);return b}
+function toonWerf(){ // melding: afsluitingen op je oorspronkelijke of nieuwe route
+  const el=$("werf"),op=p=>new Set(p.filter(e=>net.E.werf[e>>1]).map(e=>net.werk[net.E.werf[e>>1]-1].id)),nu=op(nieuw.pad),alle=[...new Set([...op(net.orig),...nu])];
+  el.innerHTML="";el.hidden=!alle.length;if(!alle.length)return;
+  el.innerHTML="<b>"+(alle.length===1?"1 afsluiting":alle.length+" afsluitingen")+" op je route</b><br><span class='klein'>Officieel mogen fietsers er niet door. Ter plaatse kan het soms toch, eventueel te voet.</span>";
+  for(const id of alle){const w=net.werk.find(x=>x.id===id),d=document.createElement("div");d.className="w";d.innerHTML=werfTekst(w)+"<br><b class='klein'>"+(!nu.has(id)?"Omzeild":door.has(id)?"Je rijdt erdoor":"Niet te vermijden")+"</b>";
+    const o=document.createElement("div"),k=document.createElement("button");o.className="oord";k.className="licht";k.textContent="Toon op kaart";k.onclick=()=>{const n=w.n;kaart.fitBounds([[n[1],n[0]],[n[3],n[2]]],{maxZoom:17,padding:[40,40]});if(innerWidth<=760)scrollTo(0,0)};o.append(k,doorKnop(id));d.append(o);el.append(d)}
 }
 const lProf=L.layerGroup().addTo(kaart);let prof=null;
 function toonProfiel(){
@@ -1617,7 +1632,7 @@ function toon(m,doel,max){
   $("tb").innerHTML=KLAS.map(([k,n],i)=>'<tr><td><i class="k" style="background:var(--'+k+')"></i>'+n+'</td><td>'+km(orig.k[i])+'</td><td>'+km(nieuw.k[i])+'</td></tr>').join("")
     +'<tr class="tot"><td>Totaal (km)</td><td>'+km(orig.L)+'</td><td>'+km(nieuw.L)+'</td></tr><tr class="tot"><td>Onverhard</td><td>'+pc(orig.u)+'</td><td>'+pc(nieuw.u)+'</td></tr><tr><td>Enkel fietsers, geen auto\'s</td><td>'+km(orig.fp)+'</td><td>'+km(nieuw.fp)+'</td></tr><tr><td>Afgescheiden fietspad langs grote weg</td><td>'+km(orig.lg)+'</td><td>'+km(nieuw.lg)+'</td></tr><tr><td>Op grote weg zelf</td><td>'+km(orig.gw)+'</td><td>'+km(nieuw.gw)+'</td></tr>'+(nieuw.tv>=1?'<tr><td>Afstappen, te voet</td><td></td><td>'+Math.max(1,Math.round(nieuw.tv))+'&nbsp;m</td></tr>':'');
   const vb=vast||ritKm?0:net.orig.reduce((a,e)=>a+(net.E.ban[e>>1]?net.E.len[e>>1]:0),0);
-  toonProfiel();
+  toonProfiel();toonWerf();
   $("thO").textContent=vast||ritKm?"Kortste":route!==basis&&basis?"Met viapunt":"Origineel";
   $("anders").hidden=!ritKm;$("res").hidden=false;$("dl").disabled=false;
   let t="Klaar: "+(vast||ritKm?km(nieuw.L)+" km, "+pc(nieuw.u)+" onverhard.":pc(nieuw.u)+" onverhard in plaats van "+pc(orig.u)+".");
@@ -1741,7 +1756,7 @@ $("sRond").onclick=()=>{stip.push(stip[0].slice());toonStip()};
 $("sStop").onclick=()=>{stopTeken();if(vast){stip=stipOud;toonStip()}else{stip=[];lStip.clearLayers()}
   if(net&&net.werk)toonWerken();if(route)L.polyline(route,{color:"#222",weight:4,opacity:.75}).addTo(lOud);if(nieuw&&net)herreken()};
 async function maakEigen(f,zegNaam){
-  if(bezig)return;stopTeken();toonStip();bezig=true;$("go").disabled=true;$("teken").disabled=true;$("res").hidden=true;nieuw=null;lOud.clearLayers();lNieuw.clearLayers();lProf.clearLayers();net=null;netKey="";reeksKey="";ritKm=0;wisVia();let goed=false;
+  if(bezig)return;stopTeken();toonStip();bezig=true;$("go").disabled=true;$("teken").disabled=true;$("res").hidden=true;$("werf").hidden=true;nieuw=null;lOud.clearLayers();lNieuw.clearLayers();lProf.clearLayers();net=null;netKey="";reeksKey="";ritKm=0;wisVia();let goed=false;
   try{route=await f();goed=true}catch(e){status(e.message,true)}
   bezig=false;$("teken").disabled=false;$("go").disabled=!goed;
   if(!goed){route=null;vast=null;ritKm=0;$("naam").textContent="Kies een gpx-bestand";$("naam2").textContent="of sleep het hierheen";$("teken").textContent=stip.length>1?"Pas je punten aan":"Of stippel zelf een route of rondrit uit";return}
