@@ -1088,7 +1088,7 @@ function stuur(net,poorten,lam,tr,w,r,extra){
   for(let i=0;i<net.M;i++){const c=E.len[i]*(E.oke&&E.oke[i]?Math.min(E.druk[i],1.5):E.druk[i])*f[E.kl[i]]*(E.dist[i]>25?tr:1)*(E.mijd&&E.mijd[i]?80:1)*(extra?extra[i]:1)+4;kF[i]=(c+(kk?kk*E.hf[i]:0))*(E.vf[i]?40:1);kB[i]=(c+(kk?kk*E.hb[i]:0))*(E.vb[i]?40:1)}
   const pad=zoek(net,kF,kB,poorten,r*4*Math.max(v,o));
   if(!pad)return null;
-  snoei(net,pad,150,net.keer,r*2.5);return {pad,lam,tr,...meet(net,pad)};
+  snoei(net,pad,150,net.keer,r*2.5);if(!pad.length)return null;return {pad,lam,tr,...meet(net,pad)};
 }
 
 /* ---------- kaartgegevens ophalen ---------- */
@@ -1424,7 +1424,7 @@ async function reken(){
   if(bezig){opnieuw=true;return}
   bezig=true;$("go").disabled=true;$("dl").disabled=true;
   try{do{opnieuw=false;await reken1()}while(opnieuw);$("go").hidden=true}
-  catch(e){status(e.message,true);$("go").hidden=false;$("res").hidden=true;lNieuw.clearLayers();nieuw=null}
+  catch(e){console.error(e);status(e.message,true);$("go").hidden=false;$("res").hidden=true;lNieuw.clearLayers();nieuw=null}
   bezig=false;$("go").disabled=false;$("dl").disabled=!nieuw;
 }
 async function reken1(){
@@ -1528,6 +1528,7 @@ function toon(m,doel,max){
   $("res").hidden=false;$("dl").disabled=false;
   let t="Klaar: "+(vast||ritKm?km(nieuw.L)+" km, "+pc(nieuw.u)+" onverhard.":pc(nieuw.u)+" onverhard in plaats van "+pc(orig.u)+".");
   if(m==="X"&&Math.abs(nieuw.u-doel)>.04)t+=" Precies "+pc(doel)+" lukt hier niet"+(nieuw.u<doel?". Laat meer afwijking of een langere route toe voor meer onverhard.":"; dit komt er het dichtst bij.");
+  if(ritKm&&nieuw.L<ritKm*900)t+=" Precies "+ritKm+" km lukt hier niet. Kies een andere richting of probeer opnieuw.";
   if(nieuw.L>max*1.002)t+=" Let op: korter dan dit lukt niet.";
   if(nieuw.v)t+=" Eén of meer stukken die je wilt vermijden, zitten er nog in: er is geen weg omheen. Laat meer afwijking of een langere route toe.";
   status(t);
@@ -1619,9 +1620,9 @@ async function rondrit(st,k,ri){
   for(let poging=0;poging<6&&!(beste&&beste.af<.08&&beste.dub<.06);poging++){
     let hier=null;
     const hoek=ri===""?Math.random()*360:+ri+(Math.random()-.5)*50+(poging?(poging%2?1:-1)*35*poging:0),keer=Math.random()<.5?1:-1;let om=mik/1.3;
-    for(let i=0;i<5;i++){
+    for(let i=0;i<7;i++){
       const rr=om/2/Math.PI,nP=6,pt=[];for(let a=0;a<=nP;a++){const h=(hoek+180+keer*a*360/nP)*D2,m=hoek*D2,dn=rr*(Math.cos(m)+Math.cos(h)),de=rr*(Math.sin(m)+Math.sin(h));pt.push(a===0||a===nP?st.slice():[st[0]+dn/111195,st[1]+de/111195/Math.cos(st[0]*D2)])}
-      let p;try{p=await legRoute(pt,Math.min(1200,Math.max(300,rr*.18)))}catch(e){fout=e;break}
+      let p;try{p=await legRoute(pt,Math.min(1200,Math.max(300,rr*.18)))}catch(e){fout=e;if(geblokkeerd||navigator.onLine===false||/kaartdienst/.test(e.message))break;om*=1.07;continue}
       const af=Math.abs(lengte(p)/mik-1);if(!hier||af<hier.af)hier={p,af,dub:p.dub||0};if(af<.04||af<.08&&p.dub>.1)break;om*=Math.min(1.6,Math.max(.6,mik/lengte(p)));
     }
     if(hier&&(!beste||hier.af+hier.dub*2<beste.af+beste.dub*2))beste=hier;
