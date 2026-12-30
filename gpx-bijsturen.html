@@ -711,12 +711,13 @@ tr.tot td{font-weight:700}
 i.k{display:inline-block;width:18px;height:6px;border-radius:3px;margin-right:8px;vertical-align:middle}
 .bron{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
 path.leaflet-interactive:focus{outline:none}
+.alarm{background:#fff3d6;border:1px solid #e08a00;border-radius:9px;padding:10px 12px;margin:0 0 12px}
 #prof{margin-top:14px}#pSvg{width:100%;height:auto;display:block;cursor:crosshair;touch-action:pan-y}#pSvg text{font-size:10px;fill:var(--mut)}#pTxt{margin:4px 0 0}
 #kijk,#stip{position:fixed;z-index:1200;right:12px;bottom:26px;left:392px;max-width:560px;margin:auto;background:#fff;border:1px solid #9fb096;border-radius:12px;padding:10px 12px;box-shadow:0 3px 14px #0004}
 #kijk .kop{display:flex;align-items:center;gap:8px}
 #kijk .kop div{flex:1;text-align:center;line-height:1.3}
 #stip div:first-child{text-align:center;line-height:1.3}.rit{border:1px solid var(--line);border-radius:9px;padding:8px;margin-top:8px}.rit input{width:76px;font:inherit;padding:8px;border:1px solid #9fb096;border-radius:8px;text-align:right}#stip .rit button{margin-top:8px}
-.stp{background:#2f6b3a;color:#fff;border:2px solid #fff;border-radius:50%;font:700 13px/22px system-ui;text-align:center;box-shadow:0 1px 4px #0006}
+.vp{background:#3c6fb0!important}.stp{background:#2f6b3a;color:#fff;border:2px solid #fff;border-radius:50%;font:700 13px/22px system-ui;text-align:center;box-shadow:0 1px 4px #0006}
 #kijk button,#stip button{margin:0;padding:9px 6px;min-height:44px}
 #kijk .kop button{width:52px;flex:none;font-size:1.3rem;line-height:1}
 #kijk .oord,#stip .oord{display:flex;gap:6px;margin-top:8px}
@@ -733,6 +734,8 @@ body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
 <body>
 <section id="paneel">
 <h1>GPX bijsturen</h1>
+<noscript><p class="alarm"><b>Dit is enkel een voorvertoning.</b> Open het bestand in Chrome, Edge, Firefox of Safari.</p></noscript>
+<p class="alarm" id="alarm" role="alert" hidden></p>
 <label class="drop" id="drop"><input type="file" id="file"><b id="naam">Kies een gpx-bestand</b><br><span class="klein" id="naam2">of sleep het hierheen</span></label>
 
 <button class="licht" id="teken">Of stippel zelf een route of rondrit uit</button>
@@ -771,8 +774,9 @@ body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
 <div id="res" hidden>
 <table><thead><tr><th>Ondergrond</th><th id="thO">Origineel</th><th>Nieuw</th></tr></thead><tbody id="tb"></tbody></table>
 <div id="prof" hidden><svg id="pSvg" viewBox="0 0 340 120" role="img" aria-label="Hoogteprofiel van de nieuwe en de originele route"></svg><p class="klein" id="pTxt" aria-live="polite"></p></div>
-<p class="klein" id="tip">Wil je een stuk vermijden, of ken je het? Tik erop op de kaart. De app onthoudt je keuze op dit toestel. Tik op het bolletje om ze te wissen.</p>
+<p class="klein" id="tip">Wil je ergens langs rijden, een stuk vermijden, of ken je het? Tik erop op de kaart. De app onthoudt je keuze op dit toestel. Tik op het bolletje om ze te wissen.</p>
 <button class="licht" id="twijfel">Toon twijfelstuk</button>
+<button class="licht" id="anders" hidden>Maak een andere rondrit</button>
 <button id="dl">Download nieuwe gpx</button>
 <button class="licht" id="deel" hidden>Deel met Garmin Connect of andere app</button>
 </div>
@@ -935,16 +939,26 @@ function verboden(t){
   if(/^(no|private)$/.test(t.vehicle||t.access||""))return true;
   return h==="footway"||h==="bridleway"||h==="steps"||h==="pedestrian";
 }
-const fietspad=t=>t.highway==="cycleway"||(t.highway==="path"||t.highway==="footway")&&/^(yes|designated)$/.test(t.bicycle||"")&&klasse(t)===0;
+/* fietspaden en andere wegen waar geen auto's mogen maar fietsers wel (jaagpad, doorsteek, oude spoorlijn), ook onverhard */
+const fietspad=t=>t.highway==="cycleway"||/^(yes|designated)$/.test(t.bicycle||"")&&(/^(path|footway)$/.test(t.highway)||t.motorcar==="no"&&!/^(trunk|primary|secondary|tertiary|steps)/.test(t.highway));
+const FIETS=.6; // een weg enkel voor fietsers mag dus flink wat omrijden kosten
 const groot=t=>/^(trunk|primary|secondary|tertiary)/.test(t.highway||"");
 function drukte(t){
   const fp=Object.keys(t).some(k=>/^cycleway(:|$)/.test(k)&&/^(track|lane|opposite_lane|opposite_track)$/.test(t[k]));
-  let f={primary:18,secondary:12,tertiary:6,trunk:25}[(t.highway||"").replace("_link","")]||({cycleway:.9,track:1,path:1,living_street:1.05,residential:1.1}[t.highway]||1.15);
-  if(fietspad(t))f=.9; // vrijliggend fietspad eerst, dan rustige straten, dan pas grotere wegen
+  let f={primary:18,secondary:12,tertiary:6,trunk:25}[(t.highway||"").replace("_link","")]||({track:1,path:1,living_street:1.05,residential:1.1}[t.highway]||1.15);
+  if(fietspad(t))f=FIETS; // vrijliggend fietspad eerst, dan rustige straten, dan pas grotere wegen
+  else if(t.motorcar==="limited"&&!groot(t))f*=.85;
   if(fp&&f>1.3)f=1+(f-1)*.3;
   if(t.bicycle==="use_sidepath")f*=2;
   if(/cobblestone|sett/.test(t.surface||""))f*=1.4;
   return f;
+}
+/* Te voet met de fiets aan de hand: enkel in bebouwde kom en kort. Nooit op trappen, privéterrein of waar voetgangers niet mogen. */
+const STAPMAX=300; // meter na elkaar; een wandelzone telt voor de helft
+function tevoet(t,ban){
+  if(t.foot==="no"||t.highway==="steps")return 0;
+  if(ban)return t.highway==="pedestrian"?2:/^(footway|path)$/.test(t.highway)||t.foot==="yes"&&/^(residential|living_street|service|unclassified)$/.test(t.highway)?1:0;
+  return /^(residential|living_street|unclassified|tertiary|secondary)$/.test(t.highway)?1:0; // tegen de richting in: over het voetpad
 }
 function richting(t){ // 0 beide, 1 enkel mee, -1 enkel tegen
   if(t["oneway:bicycle"]==="no"||Object.keys(t).some(k=>/^cycleway/.test(k)&&/^opposite/.test(t[k])))return 0;
@@ -954,6 +968,9 @@ function richting(t){ // 0 beide, 1 enkel mee, -1 enkel tegen
 
 /* ---------- netwerk ---------- */
 const KLIM={egaal:[0,0],weinig:[12,4],vlak:[40,14]}; // zoekkost per meter klimmen, gewicht bij het kiezen
+const RITMARGE=.04; // rondrit: hoogstens dit deel korter of langer dan gevraagd
+const RITGROOT=.05; // rondrit: hoogstens dit deel over hoofdbanen
+const STADMIN=4000; // meter woonstraat per 0,8 km²
 const LANGMAX=1000,LANGS=1.7; // fietspad vlak naast een grote weg: beter dan de rijbaan, slechter dan een rustige straat
 function langsVerkeer(E){ // soort: 1 fietspad los van verkeer, 2 grote weg, 3 fietspad langs een grote weg
   if(!E.geo.length)return;const kx=R*D2*Math.cos(E.geo[0][0][0]*D2),ky=R*D2,C=16,g=new Map(),cel=(x,y)=>Math.floor(x/C)*1e7+Math.floor(y/C);
@@ -962,7 +979,7 @@ function langsVerkeer(E){ // soort: 1 fietspad los van verkeer, 2 grote weg, 3 f
     for(const p of ps){const x=p[1]*kx,y=p[0]*ky;let raak=false;
       for(let a=-1;a<2&&!raak;a++)for(let b=-1;b<2&&!raak;b++){const l=g.get(cel(x+a*C,y+b*C));if(l)for(let j=0;j<l.length;j+=2)if((l[j]-x)**2+(l[j+1]-y)**2<225){raak=true;break}}
       if(raak)bij++}
-    if(E.len[i]>25&&bij/ps.length>.6){E.soort[i]=3;E.druk[i]*=LANGS/.9}});
+    if(E.len[i]>25&&bij/ps.length>.6){E.soort[i]=3;E.druk[i]*=LANGS/FIETS}});
 }
 function bouwNet(ways,spoor,cor,vast){
   const tel=new Map();
@@ -973,7 +990,7 @@ function bouwNet(ways,spoor,cor,vast){
     if(k!==null)tel.set(k,2)}
   const id=new Map(),la=[],lo=[];
   const knoop=(n,q)=>{let i=id.get(n);if(i===undefined){i=la.length;id.set(n,i);la.push(q.lat);lo.push(q.lon)}return i};
-  const E={a:[],b:[],len:[],kl:[],kb:[],na:[],bo:[],druk:[],soort:[],brug:[],vf:[],vb:[],dist:[],geo:[]};
+  const E={stad:[],a:[],b:[],len:[],kl:[],kb:[],na:[],bo:[],druk:[],soort:[],brug:[],ban:[],stap:[],vf:[],vb:[],dist:[],geo:[]};
   for(const w of ways){
     const t=w.tags,kl=klasse(t),na=natuur(t),dr=drukte(t),ban=verboden(t),ri=richting(t);let g=[],a=-1;
     for(let i=0;i<w.nodes.length;i++){
@@ -985,24 +1002,29 @@ function bouwNet(ways,spoor,cor,vast){
           let L=0,som=0,mx=0;
           for(let j=1;j<g.length;j++){const l=afst(g[j-1][0],g[j-1][1],g[j][0],g[j][1]);L+=l;
             const n=Math.max(1,Math.round(l/40));for(let k=0;k<n;k++){const f=(k+.5)/n,e=spoor.d(g[j-1][0]+(g[j][0]-g[j-1][0])*f,g[j-1][1]+(g[j][1]-g[j-1][1])*f);som+=Math.min(e,5000)*l/n;if(e>mx)mx=e}}
-          if(L>0&&mx<=cor){E.a.push(a);E.b.push(b);E.len.push(L);E.kl.push(kl);E.kb.push(kl);E.na.push(na);E.bo.push(null);E.druk.push(dr);E.soort.push(fietspad(t)?1:groot(t)?2:0);E.brug.push(t.bridge||t.tunnel?1:0);E.vf.push(ban||ri<0);E.vb.push(ban||ri>0);E.dist.push(som/L);E.geo.push(g)}
+          if(L>0&&mx<=cor){E.a.push(a);E.b.push(b);E.len.push(L);E.kl.push(kl);E.kb.push(kl);E.na.push(na);E.bo.push(null);E.druk.push(dr);E.soort.push(fietspad(t)?1:groot(t)?2:0);E.brug.push(t.bridge||t.tunnel?1:0);E.ban.push(ban?1:0);E.stap.push(tevoet(t,ban));if(/^(residential|living_street|pedestrian)$/.test(t.highway))E.stad.push(E.len.length-1);E.vf.push(ban||ri<0);E.vb.push(ban||ri>0);E.dist.push(som/L);E.geo.push(g)}
         }
         a=b;g=[[q.lat,q.lon]];
       }
     }
   }
   langsVerkeer(E);
+  { // bebouwde kom: genoeg woonstraten in de buurt (vakken van 300 m, met de buren erbij)
+    const kx=R*D2*Math.cos((E.geo[0]?E.geo[0][0][0]:0)*D2)/300,ky=R*D2/300,g=new Map(),mid=i=>{const q=E.geo[i][E.geo[i].length>>1];return [Math.floor(q[1]*kx),Math.floor(q[0]*ky)]};
+    for(const i of E.stad){const [x,y]=mid(i),k=x*1e6+y;g.set(k,(g.get(k)||0)+E.len[i])}
+    for(let i=0;i<E.len.length;i++)if(E.stap[i]){const [x,y]=mid(i);let L=0;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)L+=g.get((x+a)*1e6+y+b)||0;if(L<STADMIN)E.stap[i]=0}}
   const N=la.length,M=E.a.length,st=new Int32Array(N+1);
   for(let i=0;i<M;i++){st[E.a[i]+1]++;st[E.b[i]+1]++}
   for(let i=0;i<N;i++)st[i+1]+=st[i];
   const vul=st.slice(),adj=new Int32Array(2*M); // 2e = heen, 2e+1 = terug
   for(let i=0;i<M;i++){adj[vul[E.a[i]]++]=2*i;adj[vul[E.b[i]]++]=2*i+1}
-  // grootste samenhangende deel, zodat start en poorten niet op een eilandje liggen
-  const comp=new Int32Array(N).fill(-1);let best=-1,bn=0,c=0;
-  for(let s=0;s<N;s++){if(comp[s]>=0)continue;const q=[s];comp[s]=c;let L=0;
-    while(q.length){const n=q.pop();for(let k=st[n];k<st[n+1];k++){const e=adj[k],m=e&1?E.a[e>>1]:E.b[e>>1];L+=E.len[e>>1];if(comp[m]<0){comp[m]=c;q.push(m)}}}
-    if(L>bn){bn=L;best=c}c++}
-  return {N,M,la,lo,E,st,adj,hoofd:comp.map(x=>x===best?1:0),dist:new Float64Array(N).fill(Infinity),pos:new Int32Array(N),van:new Int32Array(N),langs:new Int32Array(N)};
+  // het deel van het net waar je overal wettig kunt komen én weer weg raakt: start, einde en controlepunten liggen altijd daarin
+  const stroom=(van,terug)=>{const g=new Uint8Array(N),q=[van];g[van]=1;let L=0;
+    while(q.length){const n=q.pop();for(let k=st[n];k<st[n+1];k++){const e=adj[k],w=e>>1,m=e&1?E.a[w]:E.b[w],uit=e&1?E.vb[w]:E.vf[w],in_=e&1?E.vf[w]:E.vb[w];if(g[m]||(terug?in_:uit))continue;g[m]=1;L+=E.len[w];q.push(m)}}return {g,L}};
+  let hoofd=new Uint8Array(N),bn=-1;const proef=new Set(),stapN=Math.max(1,Math.floor(M/12));
+  for(let i=0;i<M&&proef.size<14;i+=stapN)if(!E.ban[i])proef.add(E.a[i]);
+  for(const n of proef){if(hoofd[n])continue;const a=stroom(n,false);const b=stroom(n,true),h=new Uint8Array(N);let t=0;for(let i=0;i<N;i++)if(a.g[i]&&b.g[i]){h[i]=1;t++}if(t>bn){bn=t;hoofd=h}}
+  return {N,M,la,lo,E,st,adj,hoofd,dist:new Float64Array(N).fill(Infinity),pos:new Int32Array(N),van:new Int32Array(N),langs:new Int32Array(N)};
 }
 class Hoop{constructor(){this.k=[];this.v=[]}
   push(k,v){const K=this.k,V=this.v;let i=K.length;K.push(k);V.push(v);while(i){const p=(i-1)>>1;if(K[p]<=k)break;K[i]=K[p];V[i]=V[p];i=p}K[i]=k;V[i]=v}
@@ -1042,6 +1064,7 @@ function snoei(net,pad,max,keer,straal){ // doodlopende heen-en-weertjes weg, be
     if(pad[i]>>1!==pad[i+1]>>1||pad[i]===pad[i+1]){i++;continue}
     let k=0,L=0;while(i-k>=0&&i+1+k<pad.length&&pad[i-k]===(pad[i+1+k]^1)){L+=net.E.len[pad[i-k]>>1];k++}
     const t=eind(net,pad[i]);
+    if(net.via&&net.via.has(t)){i++;continue}
     if(L<=max||keer&&!keer.some(q=>afst(net.la[q],net.lo[q],net.la[t],net.lo[t])<straal)){pad.splice(i-k+1,2*k);i=Math.max(0,i-k)}else i++;
   }
   return pad;
@@ -1054,7 +1077,9 @@ function langsReeksen(net,pad){ // aaneengesloten stukken fietspad langs een gro
   return uit}
 const dubbel=(net,pad)=>{const z=new Set();let d=0;for(const e of pad){const w=e>>1;if(z.has(w))d+=net.E.len[w];z.add(w)}return d};
 const teLang=(net,pad)=>langsReeksen(net,pad).filter(q=>q.L>LANGMAX&&!(net.E.oke&&q.w.every(w=>net.E.oke[w])));
-function meet(net,pad){let in_=0;if(net.E.hf)for(const e of pad)in_+=(e&1?net.E.hb:net.E.hf)[e>>1];const k=[0,0,0,0,0,0];for(const e of pad)k[net.E.kl[e>>1]]+=net.E.len[e>>1];const L=k.reduce((a,b)=>a+b,0);let v=0;if(net.E.mijd)for(const e of pad)if(net.E.mijd[e>>1])v+=net.E.len[e>>1];let fp=0,gw=0,lg=0;for(const e of pad){const z=net.E.soort[e>>1],l=net.E.len[e>>1];if(z===1)fp+=l;else if(z===2)gw+=l;else if(z===3)lg+=l}return {k,L,v,fp,gw,lg,in_,db:dubbel(net,pad),tl:teLang(net,pad).reduce((a,q)=>a+q.L-LANGMAX,0),u:L?1-k[0]/L:0}}
+const voet=(E,i)=>E.stap[i]?E.len[i]*(E.stap[i]===2?8:25)+60:Infinity;
+const mag=(net,pad)=>pad.every(e=>!dicht(net,e)||net.E.stap[e>>1])&&stappen(net,pad).every(q=>q.tel<=STAPMAX); // nooit verboden, hoogstens kort te voet
+function meet(net,pad){let in_=0;if(net.E.hf)for(const e of pad)in_+=(e&1?net.E.hb:net.E.hf)[e>>1];const k=[0,0,0,0,0,0];for(const e of pad)k[net.E.kl[e>>1]]+=net.E.len[e>>1];const L=k.reduce((a,b)=>a+b,0);let v=0;if(net.E.mijd)for(const e of pad)if(net.E.mijd[e>>1])v+=net.E.len[e>>1];let fp=0,gw=0,lg=0;for(const e of pad){const z=net.E.soort[e>>1],l=net.E.len[e>>1];if(z===1)fp+=l;else if(z===2)gw+=l;else if(z===3)lg+=l}return {k,L,v,fp,gw,lg,in_,tv:pad.reduce((a,e)=>a+(dicht(net,e)?net.E.len[e>>1]:0),0),db:dubbel(net,pad),tl:teLang(net,pad).reduce((a,q)=>a+q.L-LANGMAX,0),u:L?1-k[0]/L:0}}
 function vorm(net,pad){ // stukken per ondergrond
   const uit=[];for(const e of pad){let g=net.E.geo[e>>1];if(e&1)g=g.slice().reverse();const c=net.E.kl[e>>1],l=uit[uit.length-1];
     if(l&&l.c===c){l.g.push(...g.slice(1));l.L+=net.E.len[e>>1];l.w.push(e>>1)}else uit.push({c,g:g.slice(),L:net.E.len[e>>1],w:[e>>1]})}
@@ -1081,20 +1106,24 @@ function volgOrigineel(net,p){
   const pad=zoek(net,kF,kB,maakPoorten(net,p,400,60),3000,2500);
   return pad&&snoei(net,pad,150);
 }
-function stuur(net,poorten,lam,tr,w,r,extra,dp=1){
+const dicht=(net,e)=>(e&1?net.E.vb:net.E.vf)[e>>1]; // hier mag je niet fietsen in deze richting
+function stappen(net,pad){ // aaneengesloten stukken te voet
+  const uit=[];let l=null,gat=0;pad.forEach(e=>{const w=e>>1;if(dicht(net,e)){if(!l||gat>15)uit.push(l={L:0,tel:0,w:[],p:[]});gat=0;l.L+=net.E.len[w];l.tel+=net.E.len[w]/(net.E.stap[w]===2?2:1);l.w.push(w);l.p.push(e)}else gat+=net.E.len[w]});return uit}
+function stuur(net,poorten,lam,tr,w,r,extra,dp=1,niet=false){
   const kk=net.E.hf?KLIM[klim()][0]*Math.exp(Math.abs(lam)/2):0;
   const E=net.E,kF=new Float64Array(net.M),kB=new Float64Array(net.M),v=Math.exp(lam),o=Math.exp(-lam);
   const f={droog:[v,o,o*1.7+.3,o*2.2+1,o*3+3,o*8+40],gewoon:[v,o,o*1.3+.1,o*2+.6,o*4+8,o*6+30],nat:[v,o,o*1.6+.3,o*2.6+1.2,o*7+25,o*6+25]}[w];
-  for(let i=0;i<net.M;i++){const c=E.len[i]*(E.oke&&E.oke[i]?Math.min(E.druk[i],1.5):dp===1?E.druk[i]:Math.pow(E.druk[i],dp))*f[E.kl[i]]*(E.dist[i]>25?tr:1)*(E.mijd&&E.mijd[i]?80:1)*(extra?extra[i]:1)+4;kF[i]=(c+(kk?kk*E.hf[i]:0))*(E.vf[i]?40:1);kB[i]=(c+(kk?kk*E.hb[i]:0))*(E.vb[i]?40:1)}
+  for(let i=0;i<net.M;i++){const c=E.len[i]*(E.oke&&E.oke[i]?Math.min(E.druk[i],1.5):dp===1?E.druk[i]:Math.pow(E.druk[i],dp))*f[E.kl[i]]*(E.dist[i]>25?tr:1)*(E.mijd&&E.mijd[i]?80:1)+4;kF[i]=(c*(extra?extra[2*i]:1)+(kk?kk*E.hf[i]:0))*(E.vf[i]?Infinity:1);if(E.vf[i]&&!niet)kF[i]=voet(E,i);kB[i]=(c*(extra?extra[2*i+1]:1)+(kk?kk*E.hb[i]:0))*(E.vb[i]?Infinity:1);if(E.vb[i]&&!niet)kB[i]=voet(E,i)}
   const pad=zoek(net,kF,kB,poorten,r*4*Math.max(v,o));
   if(!pad)return null;
-  snoei(net,pad,150,net.keer,r*2.5);if(!pad.length)return null;return {pad,lam,tr,dp,...meet(net,pad)};
+  snoei(net,pad,150,net.keer,r*2.5);if(!pad.length)return null;if(!mag(net,pad))return niet?null:stuur(net,poorten,lam,tr,w,r,extra,dp,true);return {pad,lam,tr,dp,...meet(net,pad)};
 }
 
 /* ---------- kaartgegevens ophalen ---------- */
+const alarm=t=>{$("alarm").innerHTML=t;$("alarm").hidden=!t};
 const fouten=[];let geblokkeerd=false;
-document.addEventListener("securitypolicyviolation",e=>{if(e.violatedDirective.startsWith("connect")||e.effectiveDirective==="connect-src")geblokkeerd=true});
-const DICHT="Dit venster laat geen internet toe. Open het bestand in Chrome, Edge, Firefox of Safari, of zet het op GitHub Pages. In het voorbeeldvenster van Claude werkt de app niet.";
+document.addEventListener("securitypolicyviolation",e=>{if(/^(connect|img|default)/.test(e.effectiveDirective||e.violatedDirective)){geblokkeerd=true;alarm("<b>De kaart kan hier niet laden.</b> "+DICHT)}});
+const DICHT="Dit venster laat geen internet toe, bijvoorbeeld omdat het een voorvertoning is. Download het bestand en open het in Chrome, Edge, Firefox of Safari.";
 function db(){return new Promise((ok,nok)=>{const q=indexedDB.open("gpx-bijsturen",1);q.onupgradeneeded=()=>q.result.createObjectStore("d");q.onsuccess=()=>ok(q.result);q.onerror=nok})}
 async function bewaar(k,v){try{const d=await db(),s=d.transaction("d","readwrite").objectStore("d");s.put({t:Date.now(),v},k);
   const r=s.getAllKeys();r.onsuccess=()=>{if(r.result.length>2500)r.result.filter(x=>x!==k).slice(0,400).forEach(x=>s.delete(x))}}catch(e){}}
@@ -1219,7 +1248,7 @@ class Hoogte{
         const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(b,0,0);const p=g.getImageData(0,0,256,256).data;d=new Int16Array(65536);
         for(let j=0;j<65536;j++)d[j]=Math.max(-32000,Math.min(32000,Math.round((p[4*j]*256+p[4*j+1]+p[4*j+2]/256-32768)*5)));bewaar("hg1|"+k,d)}catch(e){}finally{clearTimeout(tm)}}
       if(d)this.t.set(k,d);else fout++;klaar++;if(klaar%3===0)meld("Hoogtes ophalen: "+Math.round(100*klaar/l.length)+"%…")}};
-    await Promise.all([werk(),werk(),werk(),werk()]);return !fout;
+    await Promise.all([werk(),werk(),werk(),werk()]);return fout<4&&fout<=nodig.size*.1;
   }
   px(X,Y){const t=this.t.get(Math.floor(X/256)+"/"+Math.floor(Y/256));return t?t[(Y&255)*256+(X&255)]/5:NaN}
   ruw(X,Y){const x=Math.floor(X),y=Math.floor(Y),a=X-x,b=Y-y,p=this.px(x,y),q=this.px(x+1,y),r=this.px(x,y+1),s=this.px(x+1,y+1);
@@ -1281,7 +1310,7 @@ function tegelLijnen(buf){ // compact: [eigenschappen, lijnen]
   const t=leesTegel(buf),s=4096/t.ext,uit=[];
   for(const {p,l} of t.f){
     if(p.rail===true||!p.kind||NIETS.test(p.kind)||/^(parking_aisle|driveway)$/.test(p.service||""))continue;
-    const g={highway:p.kind};for(const k of ["surface","tracktype","bicycle","service"])if(p[k])g[k]=p[k];if(p.bridge===true||p.tunnel===true)g.bridge="yes";
+    const g={highway:p.kind};for(const k of ["surface","tracktype","bicycle","motorcar","foot","service"])if(p[k])g[k]=p[k];if(p.bridge===true||p.tunnel===true)g.bridge="yes";
     if(!g.bicycle&&p.motorcar==="no"&&p.foot==="no")g.bicycle="no"; // privéterrein
     if(p.oneway===true)g.oneway=p.oneway_reverse===true?"-1":"yes";
     const lijnen=l.flatMap(q=>knip(q.map(z=>[z[0]*s,z[1]*s]),4096)).filter(q=>q.length>1).map(q=>q.map(z=>[Math.round(z[0]*10)/10,Math.round(z[1]*10)/10]));
@@ -1334,7 +1363,7 @@ async function haalTegels(p,cor,meld){
   for(const q of verdicht(p,150))for(const dy of st)for(const dx of st){const [x,y]=tegelVan(q[0]+dy*ry,q[1]+dx*rx),a=Math.floor(x),b=Math.floor(y);set.set(a+"_"+b,[a,b])}
   const lijst=[...set.entries()],uit=[];let n=0,klaar=0,fout=null,wacht=0;
   const werk=async()=>{while(n<lijst.length&&!fout){
-    const [k,[x,y]]=lijst[n++],sl="tegel2|"+k;let f=await haal(sl);
+    const [k,[x,y]]=lijst[n++],sl="tegel4|"+k;let f=await haal(sl);
     for(let i=0;!f&&i<5&&!geblokkeerd;i++){
       while(Date.now()<wacht)await slaap(500);
       const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),25000);
@@ -1361,22 +1390,22 @@ async function haalBodem(p,cor){ // geeft vlakken, [] buiten Vlaanderen of null 
   const werk=async()=>{while(n<vak.length&&!mis){
     const k="bodem|"+vak[n],u="https://www.dov.vlaanderen.be/geoserver/bodemkaart/bodemtypes/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=bodemkaart:bodemtypes&outputFormat=application/json&srsName=EPSG:4326&propertyName=geom,Textuurklasse_code,Drainageklasse_code,Gegeneraliseerde_legende&bbox="+vak[n]+",urn:ogc:def:crs:EPSG::4326";n++;
     let f=await haal(k);
-    if(!f){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),40000);
+    for(let po=0;!f&&po<3;po++){if(po)await slaap(WACHT/5*po);const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),30000);
       try{const j=await(await fetch(u,{signal:ac.signal})).json();
         f=j.features.filter(x=>x.geometry).map(x=>({id:x.id,t:x.properties.Textuurklasse_code,d:x.properties.Drainageklasse_code,l:x.properties.Gegeneraliseerde_legende,r:x.geometry.type==="Polygon"?x.geometry.coordinates:x.geometry.coordinates.flat()}));bewaar(k,f)}
-      catch(e){mis=true;return}finally{clearTimeout(tm)}}
-    uit.push(...f)}};
+      catch(e){}finally{clearTimeout(tm)}}
+    if(!f){mis=true;return}for(const x of f)uit.push(x)}};
   await Promise.all([werk(),werk(),werk()]);
-  return mis?null:uit;
+  if(mis)uit.mis=true;return uit;
 }
 
 /* ---------- eigen oordelen ---------- */
 const OORDEEL={vermijd:"Vermijden",mul:"Mul zand",modder:"Modder",goed:"Goed te doen"};
 let eigen=[];try{eigen=JSON.parse(localStorage.getItem("gpx-bijsturen-oordelen"))||[]}catch(e){}
 function bewaarEigen(){try{localStorage.setItem("gpx-bijsturen-oordelen",JSON.stringify(eigen));return true}catch(e){return false}}
-function dichtsteWeg(net,la,lo){
+function dichtsteWeg(net,la,lo,mag){
   const kx=R*D2*Math.cos(la*D2),ky=R*D2;let m=1e9,b=-1;
-  net.E.geo.forEach((g,i)=>{for(let j=1;j<g.length;j++){const ax=(g[j-1][1]-lo)*kx,ay=(g[j-1][0]-la)*ky,dx=(g[j][1]-lo)*kx-ax,dy=(g[j][0]-la)*ky-ay,q=dx*dx+dy*dy;
+  net.E.geo.forEach((g,i)=>{if(mag&&(net.E.ban[i]||!net.hoofd[net.E.a[i]]||!net.hoofd[net.E.b[i]]))return;for(let j=1;j<g.length;j++){const ax=(g[j-1][1]-lo)*kx,ay=(g[j-1][0]-la)*ky,dx=(g[j][1]-lo)*kx-ax,dy=(g[j][0]-la)*ky-ay,q=dx*dx+dy*dy;
     let t=q?-(ax*dx+ay*dy)/q:0;t=t<0?0:t>1?1:t;const e=Math.hypot(ax+t*dx,ay+t*dy);if(e<m){m=e;b=i}}});
   return {i:b,m};
 }
@@ -1396,7 +1425,20 @@ function pasToe(net,w){ // klasse van elk wegstuk voor de toestand van nu
 /* ---------- scherm ---------- */
 const kaart=L.map("kaart",{zoomControl:true}).setView([51,4.6],8);
 const http=location.protocol.startsWith("http");
-L.tileLayer(http?"https://tile.openstreetmap.org/{z}/{x}/{y}.png":"https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",{maxZoom:http?19:17,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'+(http?"":", OpenTopoMap (CC-BY-SA)")}).addTo(kaart);
+/* achtergrondkaart: antwoordt een server niet, dan neemt de volgende over */
+const OSMC='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const GROND=[["https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",17,OSMC+", OpenTopoMap (CC-BY-SA)"],["https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",19,OSMC+", CyclOSM, OSM France"]];
+if(http)GROND.unshift(["https://tile.openstreetmap.org/{z}/{x}/{y}.png",19,OSMC]);
+let grond=null;
+function zetGrond(i){
+  if(grond)grond.remove();let mis=0,raak=0,weg=false;const [u,z,a]=GROND[i],laag=grond=L.tileLayer(u,{maxZoom:19,maxNativeZoom:z,attribution:a});
+  const verder=()=>{if(weg||laag!==grond)return;weg=true;
+    if(i+1<GROND.length)zetGrond(i+1);else if(!geblokkeerd)alarm("<b>De achtergrondkaart laadt niet.</b> "+(navigator.onLine===false?"Je hebt geen internetverbinding.":"Controleer je internet, of open het bestand in een andere browser."))};
+  laag.on("tileload",()=>{raak++;if(!geblokkeerd)alarm("")});laag.on("tileerror",()=>{mis++;if(mis>=4&&mis>raak*2)verder()});
+  setTimeout(()=>{if(!raak)verder()},window.TESTGROND||12000);laag.addTo(kaart);
+}
+zetGrond(0);
+addEventListener("online",()=>zetGrond(0));
 const lEigen=L.layerGroup().addTo(kaart),lOud=L.layerGroup().addTo(kaart),lNieuw=L.layerGroup().addTo(kaart);
 let route=null,naam="route",net=null,netKey="",reeks=null,reeksKey="",orig=null,nieuw=null,twijfels=[],ti=0,bezig=false,opnieuw=false,hg=null;
 const status=(t,f)=>{$("status").textContent=t;$("status").className=f?"fout":""};
@@ -1411,7 +1453,7 @@ async function laad(f){
     const p=leesGpx(await f.text()),L0=lengte(p);
     if(L0>250000)throw Error("Deze route is langer dan 250 km. Splits ze eerst in dagetappes.");
     if(L0<1000)throw Error("Deze route is korter dan 1 km.");
-    route=p;vast=null;ritKm=0;zetCap("1.1");stip=[];lStip.clearLayers();$("teken").textContent="Of stippel zelf een route of rondrit uit";naam=f.name.replace(/\.[^.]+$/,"");net=null;netKey="";reeksKey="";nieuw=null;
+    route=p;vast=null;ritKm=0;wisVia();zetCap("1.1");stip=[];lStip.clearLayers();$("teken").textContent="Of stippel zelf een route of rondrit uit";naam=f.name.replace(/\.[^.]+$/,"");net=null;netKey="";reeksKey="";nieuw=null;
     $("naam").textContent=f.name;$("naam2").textContent=km(L0)+" km. Tik voor een ander bestand.";
     lOud.clearLayers();lNieuw.clearLayers();$("res").hidden=true;lProf.clearLayers();
     L.polyline(p,{color:"#222",weight:4,opacity:.75}).addTo(lOud);
@@ -1428,6 +1470,8 @@ async function reken(){
   bezig=false;$("go").disabled=false;$("dl").disabled=!nieuw;
 }
 async function reken1(){
+  const vk=JSON.stringify(via)+$("cor").value;
+  if(viaKey!==vk&&(via.length||viaKey)){if(basis){const oud=route;route=await metVia(+$("cor").value);if(route!==oud){netKey="";lOud.clearLayers();L.polyline(route,{color:"#222",weight:4,opacity:.75}).addTo(lOud)}}viaKey=vk}
   const cor=+$("cor").value,cap=+$("cap").value,w=toestand(),m=modus(),doel=+$("pct").value/100;
   if(netKey!==""+cor){
     fouten.length=0;
@@ -1453,27 +1497,28 @@ async function reken1(){
         mon.push([i,(E.len[i]>150?[.5,.2,.8]:[.5]).map(pt)])}
       const nl=await bodemNL(bk,mon.map(m=>m[1][0]).concat(mon.flatMap(m=>m[1].slice(1))),status);let ken=0;
       for(const [i,p3] of mon){const b=p3.map(q=>bk.op(q[0],q[1])).filter(Boolean);E.bo[i]=b.find(x=>x.duin)||b[0]||null;if(E.bo[i])ken++}
-      $("bodem").textContent=de===null?"De Duitse bodemkaart antwoordt niet. Ik reken daar alleen met de wegenkaart.":bf===null?"De Vlaamse bodemkaart antwoordt niet. Ik reken daar alleen met de wegenkaart.":nl.fout>=6?"De Nederlandse bodemkaart antwoordt niet. Ik reken daar alleen met de wegenkaart.":mon.length&&!ken?"Voor deze streek heb ik geen bodemkaart. Mul zand is hier minder goed te voorspellen.":""}
+      $("bodem").textContent=de===null?"De Duitse bodemkaart antwoordt niet. Ik reken daar alleen met de wegenkaart.":bf.mis?"De Vlaamse bodemkaart antwoordt niet of niet volledig. Ik reken op die stukken alleen met de wegenkaart.":nl.fout>=6?"De Nederlandse bodemkaart antwoordt niet. Ik reken daar alleen met de wegenkaart.":mon.length&&!ken?"Voor deze streek heb ik geen bodemkaart. Mul zand is hier minder goed te voorspellen.":""}
     status("Hoogtes ophalen…");hg=hg||new Hoogte();const pt=route.slice();for(const g of net.E.geo)for(const q of g)pt.push(q);
     net.hoog=await hg.laad(pt,status);if(net.hoog)klimmen(net,hg);else $("bodem").textContent+=" De hoogtekaart antwoordt niet. Ik houd nu geen rekening met klimmen.";
     net.doos=[1e9,1e9,-1e9,-1e9];for(let i=0;i<net.N;i++){net.doos[0]=Math.min(net.doos[0],net.la[i]);net.doos[1]=Math.min(net.doos[1],net.lo[i]);net.doos[2]=Math.max(net.doos[2],net.la[i]);net.doos[3]=Math.max(net.doos[3],net.lo[i])}
     netKey=""+cor;reeksKey="";
   }
   const r=cor*.6;
-  const rk=cor+"|"+w+"|"+klim()+"|"+JSON.stringify(eigen);
+  const rk=JSON.stringify(via)+cor+"|"+w+"|"+klim()+"|"+JSON.stringify(eigen);
   if(reeksKey!==rk){
     pasToe(net,w);orig=meet(net,net.orig);
     const poorten=poortenVoor(net,Math.max(1500,cor*2.5),r);reeks=[];reeks.poorten=poorten;
     for(let l=-1.8;l<=1.81;l+=.3){status("Routes vergelijken ("+Math.round((l+1.8)/3.6*100)+"%)…");await slaap(5);for(const tr of [1,1.6]){const x=stuur(net,poorten,l,tr,w,r);if(x)reeks.push(x)}
       if(Math.round((l+1.8)/.3)%2===0)for(const dp of [.6,.3]){await slaap(0);const x=stuur(net,poorten,l,1.6,w,r,null,dp);if(x)reeks.push(x)}}
-    reeks.push({pad:net.orig,lam:0,tr:0,dp:0,...meet(net,net.orig)}); // het origineel past altijd binnen de lengte
-    if(!reeks.length)throw Error("Ik vond geen doorlopende route. Laat een grotere afwijking toe.");
+    if(!via.length&&mag(net,net.orig))reeks.push({pad:net.orig,lam:0,tr:0,dp:0,...meet(net,net.orig)}); // het origineel past altijd binnen de lengte
+    if(!reeks.length)throw Error("Ik vind hier geen doorlopende route zonder verboden weg. Laat een grotere afwijking toe.");
     reeksKey=rk;
   }
-  const max=ritKm?ritKm*1050:vast&&vast.kort?vast.kort*cap:Math.min(orig.L,lengte(route)*1.03)*cap;
+  let max=ritKm?ritKm*1000*(1+RITMARGE):vast&&vast.kort?vast.kort*cap:Math.min(orig.L,lengte(route)*1.03)*cap;
+  if(via.length){let k=1e12;for(const x of reeks)k=Math.min(k,x.L);max=Math.max(max,k*(ritKm?1+RITMARGE:cap))} // een viapunt mag de rit langer maken
   const ok=()=>{const a=reeks.filter(x=>x.L<=max);return a.length?a:[reeks.reduce((a,b)=>b.L<a.L?b:a)]};
   const last=x=>(9*x.k[5]+(w==="nat"?3:1.5)*x.k[4]+.25*x.k[3])/x.L; // mul zand, modder en zachte stukken wegen altijd mee
-  const score=x=>last(x)+(ritKm&&x.L<ritKm*900?(ritKm*900-x.L)/ritKm/1000*3:0)+(ritKm?2*x.db/x.L:0)+(2*x.gw+.1*x.lg+1.2*x.tl+KLIM[klim()][1]*x.in_)/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-x.u:m==="P"?x.u:Math.abs(x.u-doel)*2);
+  const score=x=>last(x)+3*x.tv/x.L-.25*x.fp/x.L+(ritKm?Math.max(0,Math.abs(x.L/ritKm/1000-1)-RITMARGE)*12:0)+(ritKm?0:12*x.db/x.L)+(ritKm?12*x.db/x.L+Math.max(0,x.gw/x.L-RITGROOT)*25:0)+(2*x.gw+.1*x.lg+1.2*x.tl+KLIM[klim()][1]*x.in_)/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-x.u:m==="P"?x.u:Math.abs(x.u-doel)*2);
   const kies=()=>ok().reduce((a,b)=>{const d=score(b)-score(a);return d<-.005||Math.abs(d)<=.005&&b.L<a.L?b:a});
   // verfijn rond het doel of rond de grens van de toegelaten lengte
   for(let i=0;i<5;i++){
@@ -1490,9 +1535,17 @@ async function reken1(){
   for(let i=0;i<4;i++){
     const nu=kies(),bron=extra&&reeks[reeks.length-1].x?reeks[reeks.length-1]:nu,tl=teLang(net,bron.pad);if(!tl.length)break;
     status("Lange stukken langs drukke wegen inkorten…");await slaap(5);
-    extra=extra||new Float32Array(net.M).fill(1);for(const q of tl)for(const w of q.w)extra[w]*=2;
+    extra=extra||new Float32Array(2*net.M).fill(1);for(const q of tl)for(const w of q.w){extra[2*w]*=2;extra[2*w+1]*=2}
     const x=stuur(net,reeks.poorten,nu.lam,nu.tr||1.6,w,r,extra,nu.dp);if(!x)break;x.x=1;reeks.push(x);
   }
+  // nooit heen en terug over dezelfde weg als er een andere is: enkel de terugrichting wordt duurder, zodat er een lus ontstaat
+  {let ex=extra?extra.slice():null,bron=kies(),best=bron,grens=max;const {lam,dp}=bron,tr=bron.tr||1.6;
+    for(let i=0;i<10;i++){const eerst=new Map(),dub=[];let L=0;for(const e of bron.pad){const w=e>>1;if(eerst.has(w)){dub.push(e);L+=net.E.len[w]}else eerst.set(w,e)}
+      if(L<60)break;status("Heen en terug vermijden…");await slaap(5);
+      ex=ex||new Float32Array(2*net.M).fill(1);for(const e of dub)ex[e]*=5;
+      const x=stuur(net,reeks.poorten,lam,tr,w,r,ex,dp);if(!x)break;x.x=1;reeks.push(x);bron=x;
+      if(x.db<best.db-50&&x.L<=max*(ritKm?1:1.2)){best=x;grens=Math.max(grens,x.L)}}
+    lusExtra=grens>max?max:0;max=grens} // een lus in plaats van heen en terug mag de rit iets langer maken
   nieuw=kies();reeks=Object.assign(reeks.filter(x=>!x.x),{poorten:reeks.poorten});toon(m,doel,max);toonEigen();
 }
 const lProf=L.layerGroup().addTo(kaart);let prof=null;
@@ -1514,25 +1567,34 @@ function wijsProf(e){
   $("pNu").setAttribute("d","M"+x+" 8V100");$("pTxt").textContent="Op "+km(i*30)+" km: "+Math.round(prof.h[i])+" m hoog, helling "+(hel>0?"+":hel<0?"−":"")+Math.abs(hel)+"%.";
   lProf.clearLayers();L.circleMarker(q,{radius:8,color:"#fff",weight:3,fillColor:"#d0261c",fillOpacity:1,interactive:false}).addTo(lProf);if(!kaart.getBounds().contains(q))kaart.panTo(q);
 }
+let lusExtra=0;
+const lijnVan=p=>p.reduce((a,e)=>{let g=net.E.geo[e>>1];if(e&1)g=g.slice().reverse();return a.concat(a.length?g.slice(1):g)},[]);
 function toon(m,doel,max){
   const s=vorm(net,nieuw.pad);nieuw.punten=s.reduce((a,q,i)=>a.concat(i?q.g.slice(1):q.g),[]);
   lNieuw.clearLayers();
   L.polyline(nieuw.punten,{color:"#fff",weight:9,opacity:.9}).addTo(lNieuw);
   for(const q of s)L.polyline(q.g,{color:kleur(q.c),weight:5}).bindTooltip(KLAS[q.c][1]+", "+Math.round(q.L)+" m",{sticky:true}).addTo(lNieuw);
+  const lopen=stappen(net,nieuw.pad).map(q=>({c:0,voet:true,L:q.L,w:q.w,g:lijnVan(q.p)}));for(const q of lopen)L.polyline(q.g,{color:"#111",weight:5,dashArray:"2 9",interactive:false}).addTo(lNieuw);
   const druk=[];let vorig=-9;nieuw.pad.forEach((e,i)=>{const w=e>>1;if(net.E.soort[w]!==2||net.E.oke[w])return;let g=net.E.geo[w];if(e&1)g=g.slice().reverse();
     const l=druk[druk.length-1];if(vorig===i-1&&l){l.g.push(...g.slice(1));l.L+=net.E.len[w];l.w.push(w)}else druk.push({c:0,weg:true,g:g.slice(),L:net.E.len[w],w:[w]});vorig=i});
-  const rang=q=>q.weg?3.5:q.langs?2.5:q.c;
-  twijfels=s.filter(q=>q.c>=3&&q.L>=80||q.c===2&&q.L>=400).concat(druk.filter(q=>q.L>=60),teLang(net,nieuw.pad).map(q=>({c:0,langs:true,L:q.L,w:q.w,g:q.p.reduce((a,e)=>{let g=net.E.geo[e>>1];if(e&1)g=g.slice().reverse();return a.concat(a.length?g.slice(1):g)},[])}))).sort((a,b)=>rang(b)-rang(a)||b.L-a.L);ti=0;
+  const rang=q=>q.voet?6:q.weg?3.5:q.langs?2.5:q.c;
+  twijfels=s.filter(q=>q.c>=3&&q.L>=80||q.c===2&&q.L>=400).concat(lopen,druk.filter(q=>q.L>=60),teLang(net,nieuw.pad).map(q=>({c:0,langs:true,L:q.L,w:q.w,g:q.p.reduce((a,e)=>{let g=net.E.geo[e>>1];if(e&1)g=g.slice().reverse();return a.concat(a.length?g.slice(1):g)},[])}))).sort((a,b)=>rang(b)-rang(a)||b.L-a.L);ti=0;
   $("twijfel").hidden=!twijfels.length;$("twijfel").textContent=twijfels.length===1?"Bekijk 1 twijfelstuk op de kaart":"Bekijk "+twijfels.length+" twijfelstukken op de kaart";
   const pc=x=>Math.round(x*100)+"%";
   $("tb").innerHTML=KLAS.map(([k,n],i)=>'<tr><td><i class="k" style="background:var(--'+k+')"></i>'+n+'</td><td>'+km(orig.k[i])+'</td><td>'+km(nieuw.k[i])+'</td></tr>').join("")
-    +'<tr class="tot"><td>Totaal (km)</td><td>'+km(orig.L)+'</td><td>'+km(nieuw.L)+'</td></tr><tr class="tot"><td>Onverhard</td><td>'+pc(orig.u)+'</td><td>'+pc(nieuw.u)+'</td></tr><tr><td>Fietspad weg van verkeer</td><td>'+km(orig.fp)+'</td><td>'+km(nieuw.fp)+'</td></tr><tr><td>Afgescheiden fietspad langs grote weg</td><td>'+km(orig.lg)+'</td><td>'+km(nieuw.lg)+'</td></tr><tr><td>Op grote weg zelf</td><td>'+km(orig.gw)+'</td><td>'+km(nieuw.gw)+'</td></tr>';
+    +'<tr class="tot"><td>Totaal (km)</td><td>'+km(orig.L)+'</td><td>'+km(nieuw.L)+'</td></tr><tr class="tot"><td>Onverhard</td><td>'+pc(orig.u)+'</td><td>'+pc(nieuw.u)+'</td></tr><tr><td>Enkel fietsers, geen auto\'s</td><td>'+km(orig.fp)+'</td><td>'+km(nieuw.fp)+'</td></tr><tr><td>Afgescheiden fietspad langs grote weg</td><td>'+km(orig.lg)+'</td><td>'+km(nieuw.lg)+'</td></tr><tr><td>Op grote weg zelf</td><td>'+km(orig.gw)+'</td><td>'+km(nieuw.gw)+'</td></tr>'+(nieuw.tv>=1?'<tr><td>Afstappen, te voet</td><td></td><td>'+Math.max(1,Math.round(nieuw.tv))+'&nbsp;m</td></tr>':'');
+  const vb=vast||ritKm?0:net.orig.reduce((a,e)=>a+(net.E.ban[e>>1]?net.E.len[e>>1]:0),0);
   toonProfiel();
-  $("thO").textContent=vast||ritKm?"Kortste":"Origineel";
-  $("res").hidden=false;$("dl").disabled=false;
+  $("thO").textContent=vast||ritKm?"Kortste":route!==basis&&basis?"Met viapunt":"Origineel";
+  $("anders").hidden=!ritKm;$("res").hidden=false;$("dl").disabled=false;
   let t="Klaar: "+(vast||ritKm?km(nieuw.L)+" km, "+pc(nieuw.u)+" onverhard.":pc(nieuw.u)+" onverhard in plaats van "+pc(orig.u)+".");
   if(m==="X"&&Math.abs(nieuw.u-doel)>.04)t+=" Precies "+pc(doel)+" lukt hier niet"+(nieuw.u<doel?". Laat meer afwijking of een langere route toe voor meer onverhard.":"; dit komt er het dichtst bij.");
-  if(ritKm&&nieuw.L<ritKm*900)t+=" Precies "+ritKm+" km lukt hier niet. Kies een andere richting of probeer opnieuw.";
+  if(ritKm&&nieuw.gw>nieuw.L*RITGROOT)t+=" "+Math.round(nieuw.gw/nieuw.L*100)+"% gaat over een hoofdbaan: ik vond hier geen andere weg. Een andere rondrit of richting kan helpen.";
+  if(ritKm&&!via.length&&Math.abs(nieuw.L/ritKm/1000-1)>RITMARGE+.001)t+=" "+ritKm+" km (4% meer of minder) lukt hier niet. Kies een andere richting of probeer opnieuw.";
+  if(lopen.length)t+=" "+(lopen.length===1?"Op één plek stap je even af":"Op "+lopen.length+" plekken stap je even af")+" (samen "+Math.round(nieuw.tv)+" m, zwarte stippellijn).";
+  if(vb>=100)t+=" Je originele route ging "+(vb<1000?Math.round(vb/10)*10+" m":km(vb)+" km")+" over wegen waar je volgens de kaart niet mag fietsen. De nieuwe niet.";
+  if(lusExtra&&nieuw.L>lusExtra*1.002)t+=" Iets langer dan je grens, om niet heen en terug over dezelfde weg te rijden.";
+  if(nieuw.db>=150)t+=" Er zit nog "+(nieuw.db<1000?Math.round(nieuw.db/10)*10+" m":km(nieuw.db)+" km")+" heen en terug in: daar vond ik geen andere weg.";
   if(nieuw.L>max*1.002)t+=" Let op: korter dan dit lukt niet.";
   if(nieuw.v)t+=" Eén of meer stukken die je wilt vermijden, zitten er nog in: er is geen weg omheen. Laat meer afwijking of een langere route toe.";
   status(t);
@@ -1553,7 +1615,7 @@ function toonStuk(){
   if(!twijfels.length){sluitKijk();return}
   ti=(ti+twijfels.length)%twijfels.length;const q=twijfels[ti];lStuk.clearLayers();kaart.closePopup();
   L.polyline(q.g,{color:"#ffe14a",weight:15,opacity:.95,interactive:false}).addTo(lStuk);L.polyline(q.g,{color:kleur(q.c),weight:6,interactive:false}).addTo(lStuk);
-  $("kWat").textContent=(q.weg?"Op een grote weg":q.langs?"Lang fietspad naast drukke weg":KLAS[q.c][1])+", "+(q.L<1000?Math.round(q.L/10)*10+" m":km(q.L)+" km");$("kNr").textContent="Stuk "+(ti+1)+" van "+twijfels.length;
+  $("kWat").textContent=(q.voet?"Afstappen, te voet":q.weg?"Op een grote weg":q.langs?"Lang fietspad naast drukke weg":KLAS[q.c][1])+", "+(q.L<1000?Math.round(q.L/10)*10+" m":km(q.L)+" km");$("kNr").textContent="Stuk "+(ti+1)+" van "+twijfels.length;
   const smal=innerWidth<=760,laag=innerHeight<=480;kaart.fitBounds(L.latLngBounds(q.g),{paddingTopLeft:[40,40],paddingBottomRight:laag?[350,40]:[40,$("kijk").offsetHeight+54],maxZoom:16,animate:!smal});
 }
 function openKijk(){terugY=scrollY;document.body.classList.add("kijkt");$("kijk").hidden=false;kaart.invalidateSize({animate:false});toonStuk();$("kVolg").focus({preventScroll:true})}
@@ -1582,60 +1644,107 @@ function toonEigen(){
 function vraagOordeel(la,lo,oud){
   const d=document.createElement("div");d.className="oordeel";d.innerHTML="<b>"+(oud?"Jij gaf aan: "+OORDEEL[oud.v].toLowerCase():"Wat wil je met dit stuk?")+"</b>";
   const knop=(t,f)=>{const b=document.createElement("button");b.className="licht";b.textContent=t;b.onclick=()=>{f();const ok=bewaarEigen();kaart.closePopup();toonEigen();reken().then(()=>{if(!ok)status("Dit oordeel geldt nu, maar je browser kon het niet bewaren.",true)})};d.append(b)};
+  if(!oud){const b=document.createElement("button");b.textContent="Rijd hier langs";b.onclick=()=>{kaart.closePopup();naarVia([la,lo])};d.append(b)}
   if(oud)knop("Verwijder",()=>eigen=eigen.filter(x=>x!==oud));
   else for(const v in OORDEEL)knop(OORDEEL[v],()=>eigen.push({la:+la.toFixed(6),lo:+lo.toFixed(6),v}));
   L.popup({minWidth:170}).setLatLng([la,lo]).setContent(d).openOn(kaart);
 }
 /* ---------- zelf uitstippelen ---------- */
+/* ---------- viapunten ---------- */
+let via=[],viaKey="",basis=null;const lVia=L.layerGroup().addTo(kaart);
+function toonVia(){lVia.clearLayers();via.forEach((q,i)=>L.marker(q,{keyboard:false,title:"Viapunt",icon:L.divIcon({className:"stp vp",iconSize:[26,26],html:"V"})}).on("click",()=>{
+  const d=document.createElement("div");d.className="oordeel";d.innerHTML="<b>Viapunt</b>";const b=document.createElement("button");b.className="licht";b.textContent="Verwijder";b.onclick=()=>{kaart.closePopup();if(bezig)return;via.splice(i,1);toonVia();reken()};d.append(b);L.popup({minWidth:150}).setLatLng(q).setContent(d).openOn(kaart)}).addTo(lVia))}
+function wisVia(){via=[];viaKey="";basis=null;lVia.clearLayers()}
+function naarVia(q){
+  if(bezig)return;
+  if(vast){ // eigen route: het punt komt tussen de aangetikte punten
+    let m=1e9,k=0;vast.forEach((l,i)=>{for(const z of verdicht(l,50)){const a=afst(...q,...z);if(a<m){m=a;k=i}}});const voor=stip.map(z=>z.slice()),weer=()=>maakEigen(()=>legRoute(stip.map(z=>z.slice())),"Eigen route");stip.splice(Math.min(stip.length-1,k+1),0,q);
+    weer().then(()=>{if(!nieuw&&!bezig){const t=$("status").textContent;stip=voor;weer().then(()=>status("Dat viapunt lukt niet. "+t,true))}});return}
+  basis=basis||route;const oud=via.slice();via.push(q);toonVia();
+  reken().then(()=>{if(!nieuw){const t=$("status").textContent;via=oud;viaKey="?";toonVia();reken().then(()=>status("Dat viapunt lukt niet. "+t,true))}});
+}
+async function metVia(cor){ // ligt een viapunt buiten de strook rond de route, dan leg ik de route eerst om
+  let p=basis;
+  for(const q of via){const v=verdicht(p,50);let m=1e9,k=0;v.forEach((z,i)=>{const a=afst(...q,...z);if(a<m){m=a;k=i}});if(m<cor*.7)continue;
+    if(m>25000)throw Error("Dat punt ligt meer dan 25 km van je route.");
+    const n=Math.round(m*.8/50),a=Math.max(0,k-n),b=Math.min(v.length-1,k+n),bew=vast,l=await legRoute([v[a],q,v[b]]);vast=bew;p=v.slice(0,a).concat(l,v.slice(b+1))}
+  if(lengte(p)>250000)throw Error("De route wordt zo langer dan 250 km.");
+  return p;
+}
 let capZelf=false;const zetCap=v=>{if(!capZelf)$("cap").value=v}; // eigen keuze van de gebruiker blijft staan
 $("cap").addEventListener("change",()=>capZelf=true);
 let stip=[],tekent=false,vast=null,ritKm=0;const lStip=L.layerGroup().addTo(kaart);
 const STIPMAX=200000;
 function toonStip(){
   lStip.clearLayers();const L0=lengte(stip),n=stip.length;
-  if(n>1)L.polyline(stip,{color:"#2f6b3a",weight:3,dashArray:"6 7",interactive:false}).addTo(lStip);
+  if(n>1)for(let i=1;i<n;i++){const z=[stip[i-1],stip[i]];L.polyline(z,{color:"#2f6b3a",weight:3,dashArray:"6 7",interactive:false}).addTo(lStip);if(tekent)L.polyline(z,{color:"#000",opacity:0,weight:26,bubblingMouseEvents:false}).on("click",e=>{stip.splice(i,0,[e.latlng.lat,e.latlng.lng]);toonStip()}).addTo(lStip)}
   stip.forEach((q,i)=>{if(i&&i===n-1&&q[0]===stip[0][0]&&q[1]===stip[0][1])return;
-    const m=L.marker(q,{draggable:tekent,interactive:tekent,keyboard:false,icon:L.divIcon({className:"stp",iconSize:[26,26],html:""+(i+1)})}).addTo(lStip);
+    const m=L.marker(q,{draggable:tekent,keyboard:false,title:"Punt "+(i+1),icon:L.divIcon({className:"stp",iconSize:[26,26],html:""+(i+1)})}).addTo(lStip);
+    m.on("click",()=>{ // punt wissen, ook als de route al gemaakt is
+      if(bezig||!tekent&&!vast)return;const d=document.createElement("div");d.className="oordeel";d.innerHTML="<b>Punt "+(i+1)+"</b>";
+      const b=document.createElement("button");b.className="licht";b.textContent="Verwijder";b.disabled=!tekent&&stip.length<3;
+      b.onclick=()=>{kaart.closePopup();if(bezig)return;const k=stip.length,rond=k>2&&stip[0][0]===stip[k-1][0]&&stip[0][1]===stip[k-1][1];stip.splice(i,1);
+        if(rond){if(i===0)stip.pop();if(stip.length>1&&i===0)stip.push(stip[0].slice());if(stip.length===2&&stip[0][0]===stip[1][0]&&stip[0][1]===stip[1][1])stip.pop()}
+        toonStip();if(!tekent){if(stip.length>1)maakEigen(()=>legRoute(stip.map(z=>z.slice())),"Eigen route");else startTeken()}};
+      d.append(b);L.popup({minWidth:150}).setLatLng(q).setContent(d).openOn(kaart)});
     m.on("dragend",()=>{const z=m.getLatLng(),rond=i===0&&n>2&&stip[n-1][0]===q[0]&&stip[n-1][1]===q[1];stip[i]=[z.lat,z.lng];if(rond)stip[n-1]=[z.lat,z.lng];toonStip()})});
   $("sTxt").textContent=n?n===1?"Tik op het volgende punt, of kies een rondrit.":"Tik verder, of maak je route.":"Tik op de kaart waar je vertrekt.";
-  $("sSub").textContent=L0>STIPMAX?"Te lang: hoogstens "+STIPMAX/1000+" km in rechte lijn.":n>1?n+" punten, "+km(L0)+" km in rechte lijn. Sleep een punt om het te verplaatsen.":"De app zoekt zelf rustige wegen tussen je punten.";
+  $("sSub").textContent=L0>STIPMAX?"Te lang: hoogstens "+STIPMAX/1000+" km in rechte lijn.":n>1?n+" punten, "+km(L0)+" km in rechte lijn. Sleep een punt om het te verplaatsen, of tik erop om het te wissen. Tik op de lijn voor een viapunt.":"De app zoekt zelf rustige wegen tussen je punten.";
   $("sRit").hidden=n!==1;
   $("sWeg").disabled=!n;$("sMaak").disabled=n<2||L0<1000||L0>STIPMAX;$("sRond").disabled=n<3||stip[0][0]===stip[n-1][0]&&stip[0][1]===stip[n-1][1];
 }
-function startTeken(){if(bezig)return;tekent=true;terugY=scrollY;document.body.classList.add("kijkt");$("stip").hidden=false;kaart.closePopup();lNieuw.clearLayers();lOud.clearLayers();lProf.clearLayers();kaart.invalidateSize({animate:false});toonStip()}
+let stipOud=[];
+function startTeken(){if(bezig)return;stipOud=stip.map(q=>q.slice());tekent=true;terugY=scrollY;document.body.classList.add("kijkt");$("stip").hidden=false;kaart.closePopup();lNieuw.clearLayers();lOud.clearLayers();lProf.clearLayers();kaart.invalidateSize({animate:false});toonStip()}
 function stopTeken(){tekent=false;document.body.classList.remove("kijkt");$("stip").hidden=true;kaart.invalidateSize({animate:false});scrollTo(0,terugY)}
 $("teken").onclick=startTeken;
 $("sWeg").onclick=()=>{stip.pop();toonStip()};
 $("sRond").onclick=()=>{stip.push(stip[0].slice());toonStip()};
-$("sStop").onclick=()=>{stopTeken();if(vast)toonStip();else{stip=[];lStip.clearLayers()}
+$("sStop").onclick=()=>{stopTeken();if(vast){stip=stipOud;toonStip()}else{stip=[];lStip.clearLayers()}
   if(route)L.polyline(route,{color:"#222",weight:4,opacity:.75}).addTo(lOud);if(nieuw&&net)herreken()};
 async function maakEigen(f,zegNaam){
-  if(bezig)return;stopTeken();toonStip();bezig=true;$("go").disabled=true;$("teken").disabled=true;$("res").hidden=true;nieuw=null;net=null;netKey="";reeksKey="";ritKm=0;let goed=false;
+  if(bezig)return;stopTeken();toonStip();bezig=true;$("go").disabled=true;$("teken").disabled=true;$("res").hidden=true;nieuw=null;lOud.clearLayers();lNieuw.clearLayers();lProf.clearLayers();net=null;netKey="";reeksKey="";ritKm=0;wisVia();let goed=false;
   try{route=await f();goed=true}catch(e){status(e.message,true)}
   bezig=false;$("teken").disabled=false;$("go").disabled=!goed;
-  if(!goed){route=null;vast=null;ritKm=0;return}
+  if(!goed){route=null;vast=null;ritKm=0;$("naam").textContent="Kies een gpx-bestand";$("naam2").textContent="of sleep het hierheen";$("teken").textContent=stip.length>1?"Pas je punten aan":"Of stippel zelf een route of rondrit uit";return}
   if(vast)zetCap("1.2");naam=zegNaam;$("go").hidden=false;$("naam").textContent=naam;$("naam2").textContent="Tik om een gpx-bestand te kiezen.";$("teken").textContent=ritKm?"Andere rondrit of eigen route":"Pas je punten aan";
   L.polyline(route,{color:"#222",weight:4,opacity:.75}).addTo(lOud);kaart.fitBounds(L.latLngBounds(route),{padding:[20,20]});await reken();
 }
 $("sMaak").onclick=()=>maakEigen(()=>legRoute(stip.map(q=>q.slice())),"Eigen route");
 $("rMaak").onclick=()=>{const k=Math.round(+$("rKm").value);if(!(k>=5&&k<=200)){$("sSub").textContent="Kies een afstand van 5 tot 200 km.";return}
-  maakEigen(()=>rondrit(stip[0],k,$("rRi").value),"Rondrit "+k+" km")};
+  rit={st:stip[0].slice(),k,ri:$("rRi").value,gehad:[]};maakRit()};
+let rit=null; // laatste rondrit: start, afstand, richting en welke kanten al geweest zijn
+async function maakRit(){ // past de rit na het bijsturen niet binnen de marge of de 5% hoofdbaan, dan probeer ik het nog eens en houd ik de beste
+  let best=null;rit.schaal=0;const fout=()=>Math.max(0,Math.abs(nieuw.L/1000/rit.k-1)-RITMARGE)+Math.max(0,nieuw.gw/nieuw.L-RITGROOT)*2;
+  for(let i=0;i<4;i++){
+    await maakEigen(()=>rondrit(rit.st,rit.k,rit.ri),"Rondrit "+rit.k+" km");if(!nieuw)break;
+    const f=fout();if(!best||f<best.f)best={f,route};if(f<.002)return;
+    rit.schaal=Math.min(1.15,Math.max(.75,(rit.schaal||.96)*Math.min(1.12,Math.max(.88,rit.k*1000/nieuw.L))));
+  }
+  if(best&&route!==best.route){route=best.route;ritKm=rit.k;vast=null;netKey="";viaKey="";lOud.clearLayers();L.polyline(route,{color:"#222",weight:4,opacity:.75}).addTo(lOud);await reken()}
+}
+$("anders").onclick=async()=>{
+  if(!rit||bezig)return;const oud=[route,ritKm];stip=[rit.st.slice()];terugY=0;await maakRit();
+  if(!nieuw&&!bezig){const t=$("status").textContent;[route,ritKm]=oud;vast=null;netKey="";viaKey="";L.polyline(route,{color:"#222",weight:4,opacity:.75}).addTo(lOud);await reken();if(nieuw)status("Er kwam geen andere rondrit uit, dus je houdt de vorige. "+t,true)}};
 /* rondrit: punten op een cirkel door de start; de cirkel groeit of krimpt tot de afstand klopt */
 async function rondrit(st,k,ri){
-  const mik=k*1000*.95;let beste=null,fout=null;
-  for(let poging=0;poging<6&&!(beste&&beste.af<.08&&beste.dub<.06);poging++){
+  const straf=x=>x.af+x.dub*2+Math.max(0,x.gw-RITGROOT*.8)*10,mik=k*1000*(1+(Math.random()*2-1)*RITMARGE*.7)*(rit.schaal||.96);let beste=null,fout=null;const geprobeerd=[]; // kanten die deze keer al geprobeerd zijn
+  for(let poging=0;poging<7&&!(beste&&beste.af<.08&&beste.dub<.06&&beste.gw<=RITGROOT*.8);poging++){
     let hier=null;
-    const hoek=ri===""?Math.random()*360:+ri+(Math.random()-.5)*50+(poging?(poging%2?1:-1)*35*poging:0),keer=Math.random()<.5?1:-1;let om=mik/1.3;
+    const kies1=()=>{const h=ri===""?Math.random()*360:+ri+(Math.random()-.5)*(rit.gehad.length?110:50)+(poging?(poging%2?1:-1)*35*poging:0);return (h%360+360)%360};
+    // zo ver mogelijk van de vorige rondritten
+    const hd=(a,b)=>Math.abs(((a-b+540)%360)-180),ver=h=>Math.min(rit.gehad.reduce((m,g,i)=>Math.min(m,hd(h,g)+(rit.gehad.length-1-i)*12),999),...geprobeerd.map(g=>hd(h,g)*2));
+    let hoek=kies1();for(let i=0;i<30;i++){const h=kies1();if(ver(h)>ver(hoek))hoek=h}
+    geprobeerd.push(hoek);const keer=Math.random()<.5?1:-1;let om=mik/1.3;
     for(let i=0;i<7;i++){
       const rr=om/2/Math.PI,nP=6,pt=[];for(let a=0;a<=nP;a++){const h=(hoek+180+keer*a*360/nP)*D2,m=hoek*D2,dn=rr*(Math.cos(m)+Math.cos(h)),de=rr*(Math.sin(m)+Math.sin(h));pt.push(a===0||a===nP?st.slice():[st[0]+dn/111195,st[1]+de/111195/Math.cos(st[0]*D2)])}
       let p;try{p=await legRoute(pt,Math.min(1200,Math.max(300,rr*.18)))}catch(e){fout=e;if(geblokkeerd||navigator.onLine===false||/kaartdienst/.test(e.message))break;om*=1.07;continue}
-      const af=Math.abs(lengte(p)/mik-1);if(!hier||af<hier.af)hier={p,af,dub:p.dub||0};if(af<.04||af<.08&&p.dub>.1)break;om*=Math.min(1.6,Math.max(.6,mik/lengte(p)));
+      const af=Math.abs(lengte(p)/mik-1);if(!hier||af<hier.af)hier={p,af,hoek,dub:p.dub||0,gw:p.gw||0};if(af<.02||af<.08&&p.dub>.1)break;om*=Math.min(1.6,Math.max(.6,mik/lengte(p)));
     }
-    if(hier&&(!beste||hier.af+hier.dub*2<beste.af+beste.dub*2))beste=hier;
+    if(hier&&(!beste||straf(hier)<straf(beste)))beste=hier;
     if(geblokkeerd||navigator.onLine===false)break;
   }
   if(!beste)throw Error(fout&&/kaartdienst|internet/i.test(fout.message)?fout.message:"Ik vind hier geen rondrit. Kies een andere richting, afstand of start.");
-  vast=null;ritKm=k;return beste.p;
+  vast=null;ritKm=k;rit.gehad.push(beste.hoek);if(rit.gehad.length>5)rit.gehad.shift();return beste.p;
 }
 async function legRoute(pt,los){ // kortste rustige route langs alle punten; daarna werkt de app ermee verder zoals met een gpx
   let langst=0;for(let i=1;i<pt.length;i++)langst=Math.max(langst,afst(...pt[i-1],...pt[i]));
@@ -1647,36 +1756,49 @@ async function legRoute(pt,los){ // kortste rustige route langs alle punten; daa
     n.keer=null;const po=pt.map(q=>maakPoorten(n,[q,[q[0]+1e-7,q[1]]],1e3,100)[0]),kF=new Float64Array(n.M),kB=new Float64Array(n.M),E=n.E;
     if(los)for(let i=1;i<pt.length-1;i++){const l=[];for(let j=0;j<n.N;j++)if(n.hoofd[j]&&afst(...pt[i],n.la[j],n.lo[j])<los)l.push(j);if(l.length)po[i]=l;else po[i]=null}
     pt.forEach((q,i)=>{if(!po[i])throw Error("Bij punt "+(i+1)+" vind ik geen weg in de buurt.");if(los&&i&&i<pt.length-1)return;const a=afst(q[0],q[1],n.la[po[i][0]],n.lo[po[i][0]]);if(a>1500)throw Error("Bij punt "+(i+1)+" vind ik geen weg in de buurt. Verplaats dat punt.")});
-    const prijs=dp=>{for(let i=0;i<n.M;i++){const c=E.len[i]*(dp?Math.pow(E.druk[i],dp)*[1,1.05,1.3,2.2,3,6][E.kl[i]]:1)+4;kF[i]=c*(E.vf[i]?40:1);kB[i]=c*(E.vb[i]?40:1)}};prijs(1);
-    if(los){const pad=zoek(n,kF,kB,po,1e9);if(!pad||!pad.length)continue;snoei(n,pad,1e9);const l=[];for(const e of pad){let g=E.geo[e>>1];if(e&1)g=g.slice().reverse();l.push(...(l.length?g.slice(1):g))}if(l.length>1){l.dub=dubbel(n,pad)/lengte(l);return l}continue}
+    const prijs=dp=>{for(let i=0;i<n.M;i++){const c=E.len[i]*(dp?Math.pow(E.druk[i],dp)*[1,1.05,1.3,2.2,3,6][E.kl[i]]:1)+4;kF[i]=E.vf[i]?voet(E,i):c;kB[i]=E.vb[i]?voet(E,i):c}};prijs(1);
+    if(los){const pad=zoek(n,kF,kB,po,1e9);if(!pad||!pad.length)continue;snoei(n,pad,1e9);const l=[];for(const e of pad){let g=E.geo[e>>1];if(e&1)g=g.slice().reverse();l.push(...(l.length?g.slice(1):g))}if(l.length>1){l.dub=dubbel(n,pad)/lengte(l);l.gw=pad.reduce((a,e)=>a+(E.soort[e>>1]===2?E.len[e>>1]:0),0)/lengte(l);return l}continue}
     let uit=null,ok=true,kort=0;
-    const trek=()=>{const u=[],v=[];for(let i=1;i<po.length;i++){if(po[i][0]===po[i-1][0])continue;const pad=zoek(n,kF,kB,[po[i-1],po[i]],1e9);if(!pad||!pad.length)return null;
+    const trek=lus=>{const u=[],v=[];for(let i=1;i<po.length;i++){if(po[i][0]===po[i-1][0])continue;const pad=zoek(n,kF,kB,[po[i-1],po[i]],1e9);if(!pad||!pad.length)return null;if(lus)for(const e of pad){const w=e>>1;(e&1?kF:kB)[w]*=8;(e&1?kB:kF)[w]*=3}
       const l=[];for(const e of pad){let g=E.geo[e>>1];if(e&1)g=g.slice().reverse();l.push(...(l.length?g.slice(1):g))}v.push(l);u.push(...(u.length?l.slice(1):l))}return {u,v,L:lengte(u)}};
     prijs(0);const k0=trek();ok=!!k0;
-    if(ok){kort=k0.L;for(const dp of [1,.75,.55,.35,.2,0]){prijs(dp);const t=trek();if(t&&(t.L<=kort*1.2||!dp)){uit=t.u;vast=t.v;vast.kort=kort;break}}}
+    if(ok){kort=k0.L;for(const dp of [1,.75,.55,.35,.2,0]){prijs(dp);const t=trek(true);if(t&&(t.L<=kort*1.2||!dp)){uit=t.u;vast=t.v;vast.kort=kort;break}}}
     if(ok&&uit&&uit.length>1){if(lengte(uit)>250000)throw Error("Deze route wordt langer dan 250 km. Gebruik minder punten.");return uit}
   }
   throw Error("Ik vind geen doorlopende weg tussen al je punten. Zet een extra punt, bijvoorbeeld bij een brug.");
 }
 /* bij een eigen route blijven de aangetikte punten verplicht */
 function poortenVoor(net,stap,r){
-  if(!vast)return maakPoorten(net,route,stap,r);
+  net.via=new Set();
+  if(!vast&&!via.length)return maakPoorten(net,route,stap,r);
+  if(!vast){
+    const v=verdicht(route,25),pl=q=>{let m=1e9,k=0;for(let i=0;i<v.length;i++){const a=afst(q[0],q[1],v[i][0],v[i][1]);if(a<m){m=a;k=i}}return k};
+    const uit=[],vs=via.map(q=>{const {i}=dichtsteWeg(net,q[0],q[1],true),E=net.E,a=E.a[i],b=E.b[i],pt=n=>[net.la[n],net.lo[n]],da=afst(...q,...pt(a)),db=afst(...q,...pt(b));
+      let kn=[da<db?a:b];if(E.len[i]>150&&Math.min(da,db)>60&&!(E.vf[i]||E.vb[i]))kn=pl(pt(a))<=pl(pt(b))?[a,b]:[b,a]; // lang stuk weg: rijd het helemaal
+      kn=kn.filter(n=>net.hoofd[n]);kn.forEach(n=>net.via.add(n));return {k:Math.max(1,Math.min(v.length-2,pl(q))),kn}}).sort((x,y)=>x.k-y.k);
+    let van=0;const stuk=(a,b)=>b-a>1?maakPoorten(net,v.slice(a,b+1),stap,r):[];
+    for(const x of vs){const p=stuk(van,x.k);if(p.length)uit.push(...(van?p.slice(1,-1):p.slice(0,-1)));for(const n of x.kn)uit.push([n]);van=x.k}
+    const p=stuk(van,v.length-1);uit.push(...(p.length?p.slice(1):[maakPoorten(net,v.slice(-2),stap,r).pop()]));
+    const mag=(g,i)=>i===0||i===uit.length-1||g.length===1&&net.via.has(g[0])||!vs.some(x=>{const n=x.kn[0];if(n===undefined)return false;
+      let m=1e9;for(const z of g)m=Math.min(m,afst(net.la[n],net.lo[n],net.la[z],net.lo[z]));return m<Math.max(700,Math.min(3000,1.2*afst(...v[x.k],net.la[n],net.lo[n])))});
+    return uit.filter(mag)}
   const uit=[];for(const l of vast){const p=maakPoorten(net,l,stap,r);uit.push(...(uit.length?p.slice(1):p))}return uit;
 }
 kaart.on("click",e=>{
   if(tekent){stip.push([e.latlng.lat,e.latlng.lng]);toonStip();return}
   if(!net||!nieuw||bezig)return;
   const {i,m}=dichtsteWeg(net,e.latlng.lat,e.latlng.lng),grens=25*40075016*Math.cos(e.latlng.lat*D2)/(256*2**kaart.getZoom());
-  if(m>grens)return;
+  if(m>grens){const d=document.createElement("div");d.className="oordeel";const b=document.createElement("button"),q=[e.latlng.lat,e.latlng.lng];b.textContent="Rijd hier langs";b.onclick=()=>{kaart.closePopup();naarVia(q)};d.append(b);L.popup({minWidth:170}).setLatLng(q).setContent(d).openOn(kaart);return}
   // zet het punt op de weg zelf, zodat het later hetzelfde stuk terugvindt
   const g=net.E.geo[i];let b=null,bm=1e9;for(const q of verdicht(g,5)){const a=afst(e.latlng.lat,e.latlng.lng,q[0],q[1]);if(a<bm){bm=a;b=q}}
+  if(net.E.ban[i]){L.popup({minWidth:170}).setLatLng(b).setContent(net.E.stap[i]?'<b>Hier mag je niet fietsen</b><br>De app stuurt je hier hoogstens kort te voet door.':'<b>Hier mag je niet fietsen</b><br>De app gebruikt deze weg nooit.').openOn(kaart);return}
   if(net.E.geo[i].length)vraagOordeel(b[0],b[1]);
 });
 toonEigen();
 const gpxFile=()=>new File([maakGpx(nieuw.punten,naam+(vast||ritKm?"":" bijgestuurd"))],naam.replace(/[^\p{L}\p{N} ._-]/gu,"")+".gpx",{type:"application/gpx+xml"});
 try{$("deel").hidden=!(navigator.canShare&&navigator.canShare({files:[new File(["x"],"a.gpx",{type:"application/gpx+xml"})]}))}catch(e){}
 $("deel").onclick=async()=>{if(!nieuw||bezig)return;try{await navigator.share({files:[gpxFile()]})}catch(e){if(e.name!=="AbortError")status("Delen lukt niet in deze browser. Download de gpx en open ze met Garmin Connect.",true)}};
-$("dl").onclick=()=>{const n=naam+" bijgestuurd",a=document.createElement("a");a.href=URL.createObjectURL(new Blob([maakGpx(nieuw.punten,n)],{type:"application/gpx+xml"}));a.download=n+".gpx";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$("dl").onclick=()=>{const n=naam+(vast||ritKm?"":" bijgestuurd"),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([maakGpx(nieuw.punten,n)],{type:"application/gpx+xml"}));a.download=n+".gpx";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 </script>
 </body>
 </html>
