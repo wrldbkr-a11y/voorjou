@@ -913,9 +913,12 @@ function verboden(t){
   if(/^(no|private)$/.test(t.vehicle||t.access||""))return true;
   return h==="footway"||h==="bridleway"||h==="steps"||h==="pedestrian";
 }
+const fietspad=t=>t.highway==="cycleway"||(t.highway==="path"||t.highway==="footway")&&/^(yes|designated)$/.test(t.bicycle||"")&&klasse(t)===0;
+const groot=t=>/^(trunk|primary|secondary|tertiary)/.test(t.highway||"");
 function drukte(t){
   const fp=Object.keys(t).some(k=>/^cycleway(:|$)/.test(k)&&/^(track|lane|opposite_lane|opposite_track)$/.test(t[k]));
-  let f={primary:3.6,secondary:2.7,tertiary:1.7,trunk:8}[(t.highway||"").replace("_link","")]||({cycleway:1,track:1,path:1}[t.highway]||1.1);
+  let f={primary:4.5,secondary:3.2,tertiary:2,trunk:8}[(t.highway||"").replace("_link","")]||({cycleway:.9,track:1,path:1,living_street:1.05,residential:1.1}[t.highway]||1.15);
+  if(fietspad(t))f=.9; // vrijliggend fietspad eerst, dan rustige straten, dan pas grotere wegen
   if(fp&&f>1.3)f=1+(f-1)*.4;
   if(t.bicycle==="use_sidepath")f*=2;
   if(/cobblestone|sett/.test(t.surface||""))f*=1.4;
@@ -937,7 +940,7 @@ function bouwNet(ways,spoor,cor,vast){
     if(k!==null)tel.set(k,2)}
   const id=new Map(),la=[],lo=[];
   const knoop=(n,q)=>{let i=id.get(n);if(i===undefined){i=la.length;id.set(n,i);la.push(q.lat);lo.push(q.lon)}return i};
-  const E={a:[],b:[],len:[],kl:[],kb:[],na:[],bo:[],druk:[],vf:[],vb:[],dist:[],geo:[]};
+  const E={a:[],b:[],len:[],kl:[],kb:[],na:[],bo:[],druk:[],soort:[],vf:[],vb:[],dist:[],geo:[]};
   for(const w of ways){
     const t=w.tags,kl=klasse(t),na=natuur(t),dr=drukte(t),ban=verboden(t),ri=richting(t);let g=[],a=-1;
     for(let i=0;i<w.nodes.length;i++){
@@ -949,7 +952,7 @@ function bouwNet(ways,spoor,cor,vast){
           let L=0,som=0,mx=0;
           for(let j=1;j<g.length;j++){const l=afst(g[j-1][0],g[j-1][1],g[j][0],g[j][1]);L+=l;
             const n=Math.max(1,Math.round(l/40));for(let k=0;k<n;k++){const f=(k+.5)/n,e=spoor.d(g[j-1][0]+(g[j][0]-g[j-1][0])*f,g[j-1][1]+(g[j][1]-g[j-1][1])*f);som+=Math.min(e,5000)*l/n;if(e>mx)mx=e}}
-          if(L>0&&mx<=cor){E.a.push(a);E.b.push(b);E.len.push(L);E.kl.push(kl);E.kb.push(kl);E.na.push(na);E.bo.push(null);E.druk.push(dr);E.vf.push(ban||ri<0);E.vb.push(ban||ri>0);E.dist.push(som/L);E.geo.push(g)}
+          if(L>0&&mx<=cor){E.a.push(a);E.b.push(b);E.len.push(L);E.kl.push(kl);E.kb.push(kl);E.na.push(na);E.bo.push(null);E.druk.push(dr);E.soort.push(fietspad(t)?1:groot(t)?2:0);E.vf.push(ban||ri<0);E.vb.push(ban||ri>0);E.dist.push(som/L);E.geo.push(g)}
         }
         a=b;g=[[q.lat,q.lon]];
       }
@@ -1009,7 +1012,7 @@ function snoei(net,pad,max,keer,straal){ // doodlopende heen-en-weertjes weg, be
   }
   return pad;
 }
-function meet(net,pad){const k=[0,0,0,0,0,0];for(const e of pad)k[net.E.kl[e>>1]]+=net.E.len[e>>1];const L=k.reduce((a,b)=>a+b,0);let v=0;if(net.E.mijd)for(const e of pad)if(net.E.mijd[e>>1])v+=net.E.len[e>>1];return {k,L,v,u:L?1-k[0]/L:0}}
+function meet(net,pad){const k=[0,0,0,0,0,0];for(const e of pad)k[net.E.kl[e>>1]]+=net.E.len[e>>1];const L=k.reduce((a,b)=>a+b,0);let v=0;if(net.E.mijd)for(const e of pad)if(net.E.mijd[e>>1])v+=net.E.len[e>>1];let fp=0,gw=0;for(const e of pad){const z=net.E.soort[e>>1],l=net.E.len[e>>1];if(z===1)fp+=l;else if(z===2)gw+=l}return {k,L,v,fp,gw,u:L?1-k[0]/L:0}}
 function vorm(net,pad){ // stukken per ondergrond
   const uit=[];for(const e of pad){let g=net.E.geo[e>>1];if(e&1)g=g.slice().reverse();const c=net.E.kl[e>>1],l=uit[uit.length-1];
     if(l&&l.c===c){l.g.push(...g.slice(1));l.L+=net.E.len[e>>1];l.w.push(e>>1)}else uit.push({c,g:g.slice(),L:net.E.len[e>>1],w:[e>>1]})}
@@ -1347,7 +1350,7 @@ async function reken1(){
   const max=Math.min(orig.L,lengte(route)*1.03)*cap;
   const ok=()=>{const a=reeks.filter(x=>x.L<=max);return a.length?a:[reeks.reduce((a,b)=>b.L<a.L?b:a)]};
   const last=x=>(3*x.k[5]+(w==="nat"?3:1.5)*x.k[4]+.25*x.k[3])/x.L; // mul zand, modder en zachte stukken wegen altijd mee
-  const score=x=>last(x)+(x.v?5+x.v/x.L:0)+(m==="U"?-x.u:m==="P"?x.u:Math.abs(x.u-doel)*2);
+  const score=x=>last(x)+.35*x.gw/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-x.u:m==="P"?x.u:Math.abs(x.u-doel)*2);
   const kies=()=>ok().reduce((a,b)=>{const d=score(b)-score(a);return d<-.005||Math.abs(d)<=.005&&b.L<a.L?b:a});
   // verfijn rond het doel of rond de grens van de toegelaten lengte
   for(let i=0;i<5;i++){
@@ -1368,7 +1371,7 @@ function toon(m,doel,max){
   $("twijfel").hidden=!twijfels.length;$("twijfel").textContent=twijfels.length===1?"Bekijk 1 twijfelstuk op de kaart":"Bekijk "+twijfels.length+" twijfelstukken op de kaart";
   const pc=x=>Math.round(x*100)+"%";
   $("tb").innerHTML=KLAS.map(([k,n],i)=>'<tr><td><i class="k" style="background:var(--'+k+')"></i>'+n+'</td><td>'+km(orig.k[i])+'</td><td>'+km(nieuw.k[i])+'</td></tr>').join("")
-    +'<tr class="tot"><td>Totaal (km)</td><td>'+km(orig.L)+'</td><td>'+km(nieuw.L)+'</td></tr><tr class="tot"><td>Onverhard</td><td>'+pc(orig.u)+'</td><td>'+pc(nieuw.u)+'</td></tr>';
+    +'<tr class="tot"><td>Totaal (km)</td><td>'+km(orig.L)+'</td><td>'+km(nieuw.L)+'</td></tr><tr class="tot"><td>Onverhard</td><td>'+pc(orig.u)+'</td><td>'+pc(nieuw.u)+'</td></tr><tr><td>Vrij fietspad (km)</td><td>'+km(orig.fp)+'</td><td>'+km(nieuw.fp)+'</td></tr><tr><td>Grotere wegen (km)</td><td>'+km(orig.gw)+'</td><td>'+km(nieuw.gw)+'</td></tr>';
   $("res").hidden=false;$("dl").disabled=false;
   let t="Klaar: "+pc(nieuw.u)+" onverhard in plaats van "+pc(orig.u)+".";
   if(m==="X"&&Math.abs(nieuw.u-doel)>.04)t+=" Precies "+pc(doel)+" lukt hier niet"+(nieuw.u<doel?". Laat meer afwijking of een langere route toe voor meer onverhard.":"; dit komt er het dichtst bij.");
