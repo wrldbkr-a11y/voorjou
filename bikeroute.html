@@ -1010,6 +1010,7 @@ function bouwNet(ways,spoor,cor,vast){
           let L=0,som=0,mx=0;
           for(let j=1;j<g.length;j++){const l=afst(g[j-1][0],g[j-1][1],g[j][0],g[j][1]);L+=l;
             const n=Math.max(1,Math.round(l/40));for(let k=0;k<n;k++){const f=(k+.5)/n,e=spoor.d(g[j-1][0]+(g[j][0]-g[j-1][0])*f,g[j-1][1]+(g[j][1]-g[j-1][1])*f);som+=Math.min(e,5000)*l/n;if(e>mx)mx=e}}
+          if(!L&&a!==b)L=.01; // twee kruispunten op exact dezelfde plek: de verbinding moet blijven bestaan
           if(L>0&&mx<=cor){E.a.push(a);E.b.push(b);E.len.push(L);E.kl.push(kl);E.kb.push(kl);E.na.push(na);E.bo.push(null);E.druk.push(dr);E.soort.push(fietspad(t)?1:groot(t)?2:0);E.brug.push(t.bridge||t.tunnel?1:0);E.ban.push(ban?1:0);E.stap.push(tevoet(t,ban));if(/^(residential|living_street|pedestrian)$/.test(t.highway))E.stad.push(E.len.length-1);E.vf.push(ban||ri<0);E.vb.push(ban||ri>0);E.dist.push(som/L);E.geo.push(g)}
         }
         a=b;g=[[q.lat,q.lon]];
@@ -1029,13 +1030,9 @@ function bouwNet(ways,spoor,cor,vast){
   // het deel van het net waar je overal wettig kunt komen én weer weg raakt: start, einde en controlepunten liggen altijd daarin
   const stroom=(van,terug)=>{const g=new Uint8Array(N),q=[van];g[van]=1;let L=0;
     while(q.length){const n=q.pop();for(let k=st[n];k<st[n+1];k++){const e=adj[k],w=e>>1,m=e&1?E.a[w]:E.b[w],uit=e&1?E.vb[w]:E.vf[w],in_=e&1?E.vf[w]:E.vb[w];if(g[m]||(terug?in_:uit))continue;g[m]=1;L+=E.len[w];q.push(m)}}return {g,L}};
-  const delen=[];let hoofd=new Uint8Array(N),bn=-1;const proef=new Set(),stapN=Math.max(1,Math.floor(M/12));
+  let hoofd=new Uint8Array(N),bn=-1;const proef=new Set(),stapN=Math.max(1,Math.floor(M/12));
   for(let i=0;i<M&&proef.size<14;i+=stapN)if(!E.ban[i])proef.add(E.a[i]);
-  const deel=n=>{if(delen.some(d=>d[1][n]))return;const a=stroom(n,false),b=stroom(n,true),h=new Uint8Array(N);let t=0;for(let i=0;i<N;i++)if(a.g[i]&&b.g[i]){h[i]=1;t++}delen.push([t,h]);if(t>bn){bn=t;hoofd=h}};
-  for(const n of proef)deel(n);
-  // ligt begin of einde niet bij het grootste stuk (bv. een brug die op de kaart eenrichting is), neem dan de andere grote stukken mee
-  const bij=q=>{const l=[];for(let n=0;n<N;n++)if(afst(q[0],q[1],la[n],lo[n])<400)l.push(n);return l},los=(vast||[]).map(bij).filter(l=>l.length&&!l.some(n=>hoofd[n]));
-  if(los.length){for(const l of los)for(let i=0;i<6;i++)deel(l[Math.floor(i*l.length/6)]);const u=hoofd.slice();for(const [t,h] of delen)if(t>=Math.max(30,bn*.03))for(let i=0;i<N;i++)if(h[i])u[i]=1;hoofd=u}
+  for(const n of proef){if(hoofd[n])continue;const a=stroom(n,false);const b=stroom(n,true),h=new Uint8Array(N);let t=0;for(let i=0;i<N;i++)if(a.g[i]&&b.g[i]){h[i]=1;t++}if(t>bn){bn=t;hoofd=h}}
   return {N,M,la,lo,E,st,adj,hoofd,dist:new Float64Array(N).fill(Infinity),pos:new Int32Array(N),van:new Int32Array(N),langs:new Int32Array(N)};
 }
 class Hoop{constructor(){this.k=[];this.v=[]}
