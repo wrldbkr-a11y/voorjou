@@ -711,6 +711,7 @@ tr.tot td{font-weight:700}
 i.k{display:inline-block;width:18px;height:6px;border-radius:3px;margin-right:8px;vertical-align:middle}
 .bron{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
 path.leaflet-interactive:focus{outline:none}
+.dag{display:block;margin-top:18px;font-weight:600}.dag input{font:inherit;font-weight:400;padding:8px;margin-left:6px;border:1px solid #9fb096;border-radius:8px;background:#fff;color:inherit}
 .alarm{background:#fff3d6;border:1px solid #e08a00;border-radius:9px;padding:10px 12px;margin:0 0 12px}
 #prof{margin-top:14px}#pSvg{width:100%;height:auto;display:block;cursor:crosshair;touch-action:pan-y}#pSvg text{font-size:10px;fill:var(--mut)}#pTxt{margin:4px 0 0}
 #kijk,#stip{position:fixed;z-index:1200;right:12px;bottom:26px;left:392px;max-width:560px;margin:auto;background:#fff;border:1px solid #9fb096;border-radius:12px;padding:10px 12px;box-shadow:0 3px 14px #0004}
@@ -768,6 +769,9 @@ body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
 <label><input type="radio" name="k" value="vlak"><span>Zo vlak mogelijk</span></label>
 </div></fieldset>
 
+<label class="dag">Ik rijd op <input type="date" id="dag"></label>
+<p class="klein" style="margin:4px 0 0">Voor wegen die die dag afgesloten zijn (enkel Vlaanderen).</p>
+
 <button id="go" disabled>Stuur mijn route bij</button>
 <div id="status" role="status" aria-live="polite"></div>
 <div id="bodem" class="klein"></div>
@@ -780,7 +784,7 @@ body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
 <button id="dl">Download nieuwe gpx</button>
 <button class="licht" id="deel" hidden>Deel met Garmin Connect of andere app</button>
 </div>
-<p class="klein bron">Mul zand en modder zijn een inschatting op basis van OpenStreetMap en de bodemkaarten van Vlaanderen (Databank Ondergrond Vlaanderen), Nederland (BRO, PDOK) en Duitsland (Datenquelle: BÜK200, (c) BGR, Hannover, 2018). Hoogtes: Terrain Tiles (Mapzen, AWS). Controleer ook of een pad open is. Je gpx blijft op je toestel; alleen de streek waar je rijdt, wordt bij de kaartdiensten opgevraagd. Kaart: VersaTiles.</p>
+<p class="klein bron">Mul zand en modder zijn een inschatting op basis van OpenStreetMap en de bodemkaarten van Vlaanderen (Databank Ondergrond Vlaanderen), Nederland (BRO, PDOK) en Duitsland (Datenquelle: BÜK200, (c) BGR, Hannover, 2018). Wegenwerken: GIPOD (Digitaal Vlaanderen, Athumi). Hoogtes: Terrain Tiles (Mapzen, AWS). Controleer ook of een pad open is. Je gpx blijft op je toestel; alleen de streek waar je rijdt, wordt bij de kaartdiensten opgevraagd. Kaart: VersaTiles.</p>
 </section>
 <div id="kaart"></div>
 <section id="stip" class="balk" aria-label="Route uitstippelen" hidden>
@@ -1079,7 +1083,7 @@ const dubbel=(net,pad)=>{const z=new Set();let d=0;for(const e of pad){const w=e
 const teLang=(net,pad)=>langsReeksen(net,pad).filter(q=>q.L>LANGMAX&&!(net.E.oke&&q.w.every(w=>net.E.oke[w])));
 const voet=(E,i)=>E.stap[i]?E.len[i]*(E.stap[i]===2?8:25)+60:Infinity;
 const mag=(net,pad)=>pad.every(e=>!dicht(net,e)||net.E.stap[e>>1])&&stappen(net,pad).every(q=>q.tel<=STAPMAX); // nooit verboden, hoogstens kort te voet
-function meet(net,pad){let in_=0;if(net.E.hf)for(const e of pad)in_+=(e&1?net.E.hb:net.E.hf)[e>>1];const k=[0,0,0,0,0,0];for(const e of pad)k[net.E.kl[e>>1]]+=net.E.len[e>>1];const L=k.reduce((a,b)=>a+b,0);let v=0;if(net.E.mijd)for(const e of pad)if(net.E.mijd[e>>1])v+=net.E.len[e>>1];let fp=0,gw=0,lg=0;for(const e of pad){const z=net.E.soort[e>>1],l=net.E.len[e>>1];if(z===1)fp+=l;else if(z===2)gw+=l;else if(z===3)lg+=l}return {k,L,v,fp,gw,lg,in_,tv:pad.reduce((a,e)=>a+(dicht(net,e)?net.E.len[e>>1]:0),0),db:dubbel(net,pad),tl:teLang(net,pad).reduce((a,q)=>a+q.L-LANGMAX,0),u:L?1-k[0]/L:0}}
+function meet(net,pad){let in_=0;if(net.E.hf)for(const e of pad)in_+=(e&1?net.E.hb:net.E.hf)[e>>1];const k=[0,0,0,0,0,0];for(const e of pad)k[net.E.kl[e>>1]]+=net.E.len[e>>1];const L=k.reduce((a,b)=>a+b,0);let v=0;if(net.E.mijd)for(const e of pad)if(net.E.mijd[e>>1])v+=net.E.len[e>>1];let fp=0,gw=0,lg=0;for(const e of pad){const z=net.E.soort[e>>1],l=net.E.len[e>>1];if(z===1)fp+=l;else if(z===2)gw+=l;else if(z===3)lg+=l}return {k,L,v,fp,gw,lg,in_,tw:net.E.toe?pad.reduce((a,e)=>a+(net.E.toe[e>>1]?net.E.len[e>>1]:0),0):0,tv:pad.reduce((a,e)=>a+(dicht(net,e)?net.E.len[e>>1]:0),0),db:dubbel(net,pad),tl:teLang(net,pad).reduce((a,q)=>a+q.L-LANGMAX,0),u:L?1-k[0]/L:0}}
 function vorm(net,pad){ // stukken per ondergrond
   const uit=[];for(const e of pad){let g=net.E.geo[e>>1];if(e&1)g=g.slice().reverse();const c=net.E.kl[e>>1],l=uit[uit.length-1];
     if(l&&l.c===c){l.g.push(...g.slice(1));l.L+=net.E.len[e>>1];l.w.push(e>>1)}else uit.push({c,g:g.slice(),L:net.E.len[e>>1],w:[e>>1]})}
@@ -1113,7 +1117,7 @@ function stuur(net,poorten,lam,tr,w,r,extra,dp=1,niet=false){
   const kk=net.E.hf?KLIM[klim()][0]*Math.exp(Math.abs(lam)/2):0;
   const E=net.E,kF=new Float64Array(net.M),kB=new Float64Array(net.M),v=Math.exp(lam),o=Math.exp(-lam);
   const f={droog:[v,o,o*1.7+.3,o*2.2+1,o*3+3,o*8+40],gewoon:[v,o,o*1.3+.1,o*2+.6,o*4+8,o*6+30],nat:[v,o,o*1.6+.3,o*2.6+1.2,o*7+25,o*6+25]}[w];
-  for(let i=0;i<net.M;i++){const c=E.len[i]*(E.oke&&E.oke[i]?Math.min(E.druk[i],1.5):dp===1?E.druk[i]:Math.pow(E.druk[i],dp))*f[E.kl[i]]*(E.dist[i]>25?tr:1)*(E.mijd&&E.mijd[i]?80:1)+4;kF[i]=(c*(extra?extra[2*i]:1)+(kk?kk*E.hf[i]:0))*(E.vf[i]?Infinity:1);if(E.vf[i]&&!niet)kF[i]=voet(E,i);kB[i]=(c*(extra?extra[2*i+1]:1)+(kk?kk*E.hb[i]:0))*(E.vb[i]?Infinity:1);if(E.vb[i]&&!niet)kB[i]=voet(E,i)}
+  for(let i=0;i<net.M;i++){const c=E.len[i]*(E.oke&&E.oke[i]?Math.min(E.druk[i],1.5):dp===1?E.druk[i]:Math.pow(E.druk[i],dp))*f[E.kl[i]]*(E.dist[i]>25?tr:1)*(E.mijd&&E.mijd[i]?80:1)+4+(E.toe&&E.toe[i]?400+60*E.len[i]:0);kF[i]=(c*(extra?extra[2*i]:1)+(kk?kk*E.hf[i]:0))*(E.vf[i]?Infinity:1);if(E.vf[i]&&!niet)kF[i]=voet(E,i);kB[i]=(c*(extra?extra[2*i+1]:1)+(kk?kk*E.hb[i]:0))*(E.vb[i]?Infinity:1);if(E.vb[i]&&!niet)kB[i]=voet(E,i)}
   const pad=zoek(net,kF,kB,poorten,r*4*Math.max(v,o));
   if(!pad)return null;
   snoei(net,pad,150,net.keer,r*2.5);if(!pad.length)return null;if(!mag(net,pad))return niet?null:stuur(net,poorten,lam,tr,w,r,extra,dp,true);return {pad,lam,tr,dp,...meet(net,pad)};
@@ -1399,6 +1403,28 @@ async function haalBodem(p,cor){ // geeft vlakken, [] buiten Vlaanderen of null 
   if(mis)uit.mis=true;return uit;
 }
 
+/* ---------- wegenwerken: GIPOD, enkel waar fietsers niet door mogen op de gekozen dag ---------- */
+const vandaag=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+async function haalWerken(p,cor,dag){ // null als de dienst niet antwoordt
+  let a=1e9,b=1e9,c=-1e9,d=-1e9;const m=(cor+100)/111000;for(const q of p){a=Math.min(a,q[1]);c=Math.max(c,q[1]);b=Math.min(b,q[0]);d=Math.max(d,q[0])}
+  a-=m*1.6;c+=m*1.6;b-=m;d+=m;if(!window.TESTBODEM&&(d<50.67||b>51.51||c<2.53||a>5.94))return [];
+  const t=u=>new Date(dag+"T"+u).toISOString().slice(0,19)+"Z",f="Consequences LIKE '%Geen doorgang voor fietsers%' AND HindranceStart <= '"+t("22:00:00")+"' AND HindranceEnd >= '"+t("06:00:00")+"'";
+  for(let i=0;i<2;i++){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),25000);try{
+    const res=await fetch("https://geo.api.vlaanderen.be/GIPOD/ogc/features/v1/collections/HINDER/items?f=application%2Fgeo%2Bjson&limit=1000&bbox="+[a,b,c,d].map(z=>z.toFixed(4)).join(",")+"&filter-lang=cql-text&filter="+encodeURIComponent(f),{signal:ac.signal});
+    if(!res.ok)throw 0;const uit=[];
+    for(const x of (await res.json()).features){if(!x.geometry||!/Polygon$/.test(x.geometry.type)||!/Geen doorgang voor fietsers/.test(x.properties.Consequences||""))continue;const k=x.properties;
+      for(const g of x.geometry.type==="Polygon"?[x.geometry.coordinates]:x.geometry.coordinates){const n=[1e9,1e9,-1e9,-1e9];for(const q of g[0]){n[0]=Math.min(n[0],q[0]);n[1]=Math.min(n[1],q[1]);n[2]=Math.max(n[2],q[0]);n[3]=Math.max(n[3],q[1])}
+        uit.push({g,n,id:k.HindranceGipodId,wie:k.HindranceOwner||"",wat:k.HindranceDescription||"Wegenwerken of evenement",van:k.HindranceStart,tot:k.HindranceEnd})}}
+    return uit}catch(e){}finally{clearTimeout(tm)}if(!i)await slaap(WACHT/5)}
+  return null;
+}
+function zetWerken(net,w){ // een weg is dicht als hij echt door het werfvlak loopt, niet als hij het enkel kruist
+  const E=net.E;E.toe=new Int32Array(net.M);net.werk=w;const C=.01,g=new Map();
+  w.forEach((x,i)=>{for(let a=Math.floor(x.n[0]/C);a<=x.n[2]/C;a++)for(let b=Math.floor(x.n[1]/C);b<=x.n[3]/C;b++){const k=a*1e5+b;(g.get(k)||g.set(k,[]).get(k)).push(i)}});
+  if(w.length)for(let i=0;i<net.M;i++){const ps=verdicht(E.geo[i],5),t=new Map();
+    for(const p of ps)for(const j of g.get(Math.floor(p[1]/C)*1e5+Math.floor(p[0]/C))||[]){const x=w[j];if(p[1]<x.n[0]||p[1]>x.n[2]||p[0]<x.n[1]||p[0]>x.n[3])continue;if(inRing(x.g[0],p[0],p[1])&&!x.g.slice(1).some(r=>inRing(r,p[0],p[1])))t.set(j,(t.get(j)||0)+1)}
+    for(const [j,n] of t)if(n*5>=15||n>=ps.length*.6&&E.len[i]>4){E.toe[i]=j+1;break}}
+}
 /* ---------- eigen oordelen ---------- */
 const OORDEEL={vermijd:"Vermijden",mul:"Mul zand",modder:"Modder",goed:"Goed te doen"};
 let eigen=[];try{eigen=JSON.parse(localStorage.getItem("gpx-bijsturen-oordelen"))||[]}catch(e){}
@@ -1455,7 +1481,7 @@ async function laad(f){
     if(L0<1000)throw Error("Deze route is korter dan 1 km.");
     route=p;vast=null;ritKm=0;wisVia();zetCap("1.1");stip=[];lStip.clearLayers();$("teken").textContent="Of stippel zelf een route of rondrit uit";naam=f.name.replace(/\.[^.]+$/,"");net=null;netKey="";reeksKey="";nieuw=null;
     $("naam").textContent=f.name;$("naam2").textContent=km(L0)+" km. Tik voor een ander bestand.";
-    lOud.clearLayers();lNieuw.clearLayers();$("res").hidden=true;lProf.clearLayers();
+    lOud.clearLayers();lNieuw.clearLayers();$("res").hidden=true;lProf.clearLayers();lWerk.clearLayers();
     L.polyline(p,{color:"#222",weight:4,opacity:.75}).addTo(lOud);
     kaart.fitBounds(L.latLngBounds(p),{padding:[20,20]});
     $("go").disabled=false;$("go").hidden=false;status("");
@@ -1503,7 +1529,9 @@ async function reken1(){
     net.doos=[1e9,1e9,-1e9,-1e9];for(let i=0;i<net.N;i++){net.doos[0]=Math.min(net.doos[0],net.la[i]);net.doos[1]=Math.min(net.doos[1],net.lo[i]);net.doos[2]=Math.max(net.doos[2],net.la[i]);net.doos[3]=Math.max(net.doos[3],net.lo[i])}
     netKey=""+cor;reeksKey="";
   }
-  const r=cor*.6;
+  const r=cor*.6,dag=$("dag").value||vandaag();
+  if(net.werkDag!==dag||Date.now()-net.werkT>18e5){
+    status("Wegenwerken opzoeken…");const wk=await haalWerken(route,cor,dag);zetWerken(net,wk||[]);net.werkFout=!wk;net.werkDag=dag;net.werkT=Date.now();reeksKey="";toonWerken()}
   const rk=JSON.stringify(via)+cor+"|"+w+"|"+klim()+"|"+JSON.stringify(eigen);
   if(reeksKey!==rk){
     pasToe(net,w);orig=meet(net,net.orig);
@@ -1518,7 +1546,7 @@ async function reken1(){
   if(via.length){let k=1e12;for(const x of reeks)k=Math.min(k,x.L);max=Math.max(max,k*(ritKm?1+RITMARGE:cap))} // een viapunt mag de rit langer maken
   const ok=()=>{const a=reeks.filter(x=>x.L<=max);return a.length?a:[reeks.reduce((a,b)=>b.L<a.L?b:a)]};
   const last=x=>(9*x.k[5]+(w==="nat"?3:1.5)*x.k[4]+.25*x.k[3])/x.L; // mul zand, modder en zachte stukken wegen altijd mee
-  const score=x=>last(x)+3*x.tv/x.L-.25*x.fp/x.L+(ritKm?Math.max(0,Math.abs(x.L/ritKm/1000-1)-RITMARGE)*12:0)+(ritKm?0:12*x.db/x.L)+(ritKm?12*x.db/x.L+Math.max(0,x.gw/x.L-RITGROOT)*25:0)+(2*x.gw+.1*x.lg+1.2*x.tl+KLIM[klim()][1]*x.in_)/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-x.u:m==="P"?x.u:Math.abs(x.u-doel)*2);
+  const score=x=>last(x)+(x.tw?3+5*x.tw/x.L:0)+3*x.tv/x.L-.25*x.fp/x.L+(ritKm?Math.max(0,Math.abs(x.L/ritKm/1000-1)-RITMARGE)*12:0)+(ritKm?0:12*x.db/x.L)+(ritKm?12*x.db/x.L+Math.max(0,x.gw/x.L-RITGROOT)*25:0)+(2*x.gw+.1*x.lg+1.2*x.tl+KLIM[klim()][1]*x.in_)/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-x.u:m==="P"?x.u:Math.abs(x.u-doel)*2);
   const kies=()=>ok().reduce((a,b)=>{const d=score(b)-score(a);return d<-.005||Math.abs(d)<=.005&&b.L<a.L?b:a});
   // verfijn rond het doel of rond de grens van de toegelaten lengte
   for(let i=0;i<5;i++){
@@ -1547,6 +1575,11 @@ async function reken1(){
       if(x.db<best.db-50&&x.L<=max*(ritKm?1:1.2)){best=x;grens=Math.max(grens,x.L)}}
     lusExtra=grens>max?max:0;max=grens} // een lus in plaats van heen en terug mag de rit iets langer maken
   nieuw=kies();reeks=Object.assign(reeks.filter(x=>!x.x),{poorten:reeks.poorten});toon(m,doel,max);toonEigen();
+}
+const lWerk=L.layerGroup().addTo(kaart);
+function toonWerken(){
+  lWerk.clearLayers();const dt=x=>new Date(x).toLocaleDateString("nl-BE",{day:"numeric",month:"short",year:"numeric"}),gebruikt=new Set(net.E.toe);
+  net.werk.forEach((w,i)=>{if(gebruikt.has(i+1))L.polygon(w.g.map(r=>r.map(q=>[q[1],q[0]])),{color:"#d0261c",weight:2,fillOpacity:.35,bubblingMouseEvents:false}).bindPopup("<b>Geen doorgang voor fietsers</b><br>"+xml(w.wat.slice(0,220))+"<br><span class='klein'>"+dt(w.van)+" tot "+dt(w.tot)+", "+xml(w.wie)+"</span>").addTo(lWerk)});
 }
 const lProf=L.layerGroup().addTo(kaart);let prof=null;
 function toonProfiel(){
@@ -1577,8 +1610,8 @@ function toon(m,doel,max){
   const lopen=stappen(net,nieuw.pad).map(q=>({c:0,voet:true,L:q.L,w:q.w,g:lijnVan(q.p)}));for(const q of lopen)L.polyline(q.g,{color:"#111",weight:5,dashArray:"2 9",interactive:false}).addTo(lNieuw);
   const druk=[];let vorig=-9;nieuw.pad.forEach((e,i)=>{const w=e>>1;if(net.E.soort[w]!==2||net.E.oke[w])return;let g=net.E.geo[w];if(e&1)g=g.slice().reverse();
     const l=druk[druk.length-1];if(vorig===i-1&&l){l.g.push(...g.slice(1));l.L+=net.E.len[w];l.w.push(w)}else druk.push({c:0,weg:true,g:g.slice(),L:net.E.len[w],w:[w]});vorig=i});
-  const rang=q=>q.voet?6:q.weg?3.5:q.langs?2.5:q.c;
-  twijfels=s.filter(q=>q.c>=3&&q.L>=80||q.c===2&&q.L>=400).concat(lopen,druk.filter(q=>q.L>=60),teLang(net,nieuw.pad).map(q=>({c:0,langs:true,L:q.L,w:q.w,g:q.p.reduce((a,e)=>{let g=net.E.geo[e>>1];if(e&1)g=g.slice().reverse();return a.concat(a.length?g.slice(1):g)},[])}))).sort((a,b)=>rang(b)-rang(a)||b.L-a.L);ti=0;
+  const rang=q=>q.toe?7:q.voet?6:q.weg?3.5:q.langs?2.5:q.c;
+  twijfels=s.filter(q=>q.c>=3&&q.L>=80||q.c===2&&q.L>=400).concat(lopen,nieuw.pad.filter(e=>net.E.toe[e>>1]).map(e=>({c:0,toe:true,L:net.E.len[e>>1],w:[e>>1],g:lijnVan([e])})),druk.filter(q=>q.L>=60),teLang(net,nieuw.pad).map(q=>({c:0,langs:true,L:q.L,w:q.w,g:q.p.reduce((a,e)=>{let g=net.E.geo[e>>1];if(e&1)g=g.slice().reverse();return a.concat(a.length?g.slice(1):g)},[])}))).sort((a,b)=>rang(b)-rang(a)||b.L-a.L);ti=0;
   $("twijfel").hidden=!twijfels.length;$("twijfel").textContent=twijfels.length===1?"Bekijk 1 twijfelstuk op de kaart":"Bekijk "+twijfels.length+" twijfelstukken op de kaart";
   const pc=x=>Math.round(x*100)+"%";
   $("tb").innerHTML=KLAS.map(([k,n],i)=>'<tr><td><i class="k" style="background:var(--'+k+')"></i>'+n+'</td><td>'+km(orig.k[i])+'</td><td>'+km(nieuw.k[i])+'</td></tr>').join("")
@@ -1592,6 +1625,11 @@ function toon(m,doel,max){
   if(ritKm&&nieuw.gw>nieuw.L*RITGROOT)t+=" "+Math.round(nieuw.gw/nieuw.L*100)+"% gaat over een hoofdbaan: ik vond hier geen andere weg. Een andere rondrit of richting kan helpen.";
   if(ritKm&&!via.length&&Math.abs(nieuw.L/ritKm/1000-1)>RITMARGE+.001)t+=" "+ritKm+" km (4% meer of minder) lukt hier niet. Kies een andere richting of probeer opnieuw.";
   if(lopen.length)t+=" "+(lopen.length===1?"Op één plek stap je even af":"Op "+lopen.length+" plekken stap je even af")+" (samen "+Math.round(nieuw.tv)+" m, zwarte stippellijn).";
+  if(net.werkFout)t+=" De dienst voor wegenwerken antwoordt niet, dus afsluitingen ken ik nu niet.";
+  {const id=p=>new Set(p.filter(e=>net.E.toe[e>>1]).map(e=>net.werk[net.E.toe[e>>1]-1].id)),nu=id(nieuw.pad),weg=[...id(net.orig)].filter(x=>!nu.has(x)).length;
+    if(weg)t+=" "+(weg===1?"Eén afsluiting":weg+" afsluitingen")+" op je route omzeild.";
+    if(nu.size)t+=" Let op: "+(nu.size===1?"één afgesloten stuk kon":nu.size+" afgesloten stukken konden")+" niet vermeden worden (rood op de kaart)."}
+  {const af=afst(...route[0],...nieuw.punten[0]);if(af>100)t+=" Je route begint "+Math.round(af/10)*10+" m verder, op de dichtste weg waar je mag fietsen."}
   if(vb>=100)t+=" Je originele route ging "+(vb<1000?Math.round(vb/10)*10+" m":km(vb)+" km")+" over wegen waar je volgens de kaart niet mag fietsen. De nieuwe niet.";
   if(lusExtra&&nieuw.L>lusExtra*1.002)t+=" Iets langer dan je grens, om niet heen en terug over dezelfde weg te rijden.";
   if(nieuw.db>=150)t+=" Er zit nog "+(nieuw.db<1000?Math.round(nieuw.db/10)*10+" m":km(nieuw.db)+" km")+" heen en terug in: daar vond ik geen andere weg.";
@@ -1608,14 +1646,15 @@ const herreken=()=>{if(nieuw||bezig)reken()};
 document.querySelectorAll("input[name=m]").forEach(r=>r.onchange=()=>{$("pctRij").hidden=modus()!=="X";herreken()});
 document.querySelectorAll("input[name=w],input[name=k]").forEach(x=>x.onchange=herreken);
 $("pct").oninput=()=>$("pctO").textContent=$("pct").value+"%";
-["pct","cor","cap"].forEach(i=>$(i).onchange=herreken);
+$("dag").value=vandaag();
+["pct","cor","cap","dag"].forEach(i=>$(i).onchange=herreken);
 $("go").onclick=reken;
 const lStuk=L.layerGroup().addTo(kaart);let terugY=0;
 function toonStuk(){
   if(!twijfels.length){sluitKijk();return}
   ti=(ti+twijfels.length)%twijfels.length;const q=twijfels[ti];lStuk.clearLayers();kaart.closePopup();
   L.polyline(q.g,{color:"#ffe14a",weight:15,opacity:.95,interactive:false}).addTo(lStuk);L.polyline(q.g,{color:kleur(q.c),weight:6,interactive:false}).addTo(lStuk);
-  $("kWat").textContent=(q.voet?"Afstappen, te voet":q.weg?"Op een grote weg":q.langs?"Lang fietspad naast drukke weg":KLAS[q.c][1])+", "+(q.L<1000?Math.round(q.L/10)*10+" m":km(q.L)+" km");$("kNr").textContent="Stuk "+(ti+1)+" van "+twijfels.length;
+  $("kWat").textContent=(q.toe?"Afgesloten door werken":q.voet?"Afstappen, te voet":q.weg?"Op een grote weg":q.langs?"Lang fietspad naast drukke weg":KLAS[q.c][1])+", "+(q.L<1000?Math.round(q.L/10)*10+" m":km(q.L)+" km");$("kNr").textContent="Stuk "+(ti+1)+" van "+twijfels.length;
   const smal=innerWidth<=760,laag=innerHeight<=480;kaart.fitBounds(L.latLngBounds(q.g),{paddingTopLeft:[40,40],paddingBottomRight:laag?[350,40]:[40,$("kijk").offsetHeight+54],maxZoom:16,animate:!smal});
 }
 function openKijk(){terugY=scrollY;document.body.classList.add("kijkt");$("kijk").hidden=false;kaart.invalidateSize({animate:false});toonStuk();$("kVolg").focus({preventScroll:true})}
@@ -1694,13 +1733,13 @@ function toonStip(){
   $("sWeg").disabled=!n;$("sMaak").disabled=n<2||L0<1000||L0>STIPMAX;$("sRond").disabled=n<3||stip[0][0]===stip[n-1][0]&&stip[0][1]===stip[n-1][1];
 }
 let stipOud=[];
-function startTeken(){if(bezig)return;stipOud=stip.map(q=>q.slice());tekent=true;terugY=scrollY;document.body.classList.add("kijkt");$("stip").hidden=false;kaart.closePopup();lNieuw.clearLayers();lOud.clearLayers();lProf.clearLayers();kaart.invalidateSize({animate:false});toonStip()}
+function startTeken(){if(bezig)return;stipOud=stip.map(q=>q.slice());tekent=true;terugY=scrollY;document.body.classList.add("kijkt");$("stip").hidden=false;kaart.closePopup();lNieuw.clearLayers();lOud.clearLayers();lProf.clearLayers();lWerk.clearLayers();kaart.invalidateSize({animate:false});toonStip()}
 function stopTeken(){tekent=false;document.body.classList.remove("kijkt");$("stip").hidden=true;kaart.invalidateSize({animate:false});scrollTo(0,terugY)}
 $("teken").onclick=startTeken;
 $("sWeg").onclick=()=>{stip.pop();toonStip()};
 $("sRond").onclick=()=>{stip.push(stip[0].slice());toonStip()};
 $("sStop").onclick=()=>{stopTeken();if(vast){stip=stipOud;toonStip()}else{stip=[];lStip.clearLayers()}
-  if(route)L.polyline(route,{color:"#222",weight:4,opacity:.75}).addTo(lOud);if(nieuw&&net)herreken()};
+  if(net&&net.werk)toonWerken();if(route)L.polyline(route,{color:"#222",weight:4,opacity:.75}).addTo(lOud);if(nieuw&&net)herreken()};
 async function maakEigen(f,zegNaam){
   if(bezig)return;stopTeken();toonStip();bezig=true;$("go").disabled=true;$("teken").disabled=true;$("res").hidden=true;nieuw=null;lOud.clearLayers();lNieuw.clearLayers();lProf.clearLayers();net=null;netKey="";reeksKey="";ritKm=0;wisVia();let goed=false;
   try{route=await f();goed=true}catch(e){status(e.message,true)}
