@@ -1411,7 +1411,7 @@ async function laad(f){
     const p=leesGpx(await f.text()),L0=lengte(p);
     if(L0>250000)throw Error("Deze route is langer dan 250 km. Splits ze eerst in dagetappes.");
     if(L0<1000)throw Error("Deze route is korter dan 1 km.");
-    route=p;vast=null;ritKm=0;stip=[];lStip.clearLayers();$("teken").textContent="Of stippel zelf een route of rondrit uit";naam=f.name.replace(/\.[^.]+$/,"");net=null;netKey="";reeksKey="";nieuw=null;
+    route=p;vast=null;ritKm=0;zetCap("1.1");stip=[];lStip.clearLayers();$("teken").textContent="Of stippel zelf een route of rondrit uit";naam=f.name.replace(/\.[^.]+$/,"");net=null;netKey="";reeksKey="";nieuw=null;
     $("naam").textContent=f.name;$("naam2").textContent=km(L0)+" km. Tik voor een ander bestand.";
     lOud.clearLayers();lNieuw.clearLayers();$("res").hidden=true;lProf.clearLayers();
     L.polyline(p,{color:"#222",weight:4,opacity:.75}).addTo(lOud);
@@ -1587,6 +1587,8 @@ function vraagOordeel(la,lo,oud){
   L.popup({minWidth:170}).setLatLng([la,lo]).setContent(d).openOn(kaart);
 }
 /* ---------- zelf uitstippelen ---------- */
+let capZelf=false;const zetCap=v=>{if(!capZelf)$("cap").value=v}; // eigen keuze van de gebruiker blijft staan
+$("cap").addEventListener("change",()=>capZelf=true);
 let stip=[],tekent=false,vast=null,ritKm=0;const lStip=L.layerGroup().addTo(kaart);
 const STIPMAX=200000;
 function toonStip(){
@@ -1612,7 +1614,7 @@ async function maakEigen(f,zegNaam){
   try{route=await f();goed=true}catch(e){status(e.message,true)}
   bezig=false;$("teken").disabled=false;$("go").disabled=!goed;
   if(!goed){route=null;vast=null;ritKm=0;return}
-  naam=zegNaam;$("go").hidden=false;$("naam").textContent=naam;$("naam2").textContent="Tik om een gpx-bestand te kiezen.";$("teken").textContent=ritKm?"Andere rondrit of eigen route":"Pas je punten aan";
+  if(vast)zetCap("1.2");naam=zegNaam;$("go").hidden=false;$("naam").textContent=naam;$("naam2").textContent="Tik om een gpx-bestand te kiezen.";$("teken").textContent=ritKm?"Andere rondrit of eigen route":"Pas je punten aan";
   L.polyline(route,{color:"#222",weight:4,opacity:.75}).addTo(lOud);kaart.fitBounds(L.latLngBounds(route),{padding:[20,20]});await reken();
 }
 $("sMaak").onclick=()=>maakEigen(()=>legRoute(stip.map(q=>q.slice())),"Eigen route");
@@ -1651,7 +1653,7 @@ async function legRoute(pt,los){ // kortste rustige route langs alle punten; daa
     const trek=()=>{const u=[],v=[];for(let i=1;i<po.length;i++){if(po[i][0]===po[i-1][0])continue;const pad=zoek(n,kF,kB,[po[i-1],po[i]],1e9);if(!pad||!pad.length)return null;
       const l=[];for(const e of pad){let g=E.geo[e>>1];if(e&1)g=g.slice().reverse();l.push(...(l.length?g.slice(1):g))}v.push(l);u.push(...(u.length?l.slice(1):l))}return {u,v,L:lengte(u)}};
     prijs(0);const k0=trek();ok=!!k0;
-    if(ok){kort=k0.L;for(const dp of [1,.75,.55,.35,.2,0]){prijs(dp);const t=trek();if(t&&(t.L<=kort*1.1||!dp)){uit=t.u;vast=t.v;vast.kort=kort;break}}}
+    if(ok){kort=k0.L;for(const dp of [1,.75,.55,.35,.2,0]){prijs(dp);const t=trek();if(t&&(t.L<=kort*1.2||!dp)){uit=t.u;vast=t.v;vast.kort=kort;break}}}
     if(ok&&uit&&uit.length>1){if(lengte(uit)>250000)throw Error("Deze route wordt langer dan 250 km. Gebruik minder punten.");return uit}
   }
   throw Error("Ik vind geen doorlopende weg tussen al je punten. Zet een extra punt, bijvoorbeeld bij een brug.");
