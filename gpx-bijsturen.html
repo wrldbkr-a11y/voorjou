@@ -711,8 +711,20 @@ tr.tot td{font-weight:700}
 i.k{display:inline-block;width:18px;height:6px;border-radius:3px;margin-right:8px;vertical-align:middle}
 .bron{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
 path.leaflet-interactive:focus{outline:none}
+#kijk{position:fixed;z-index:1200;right:12px;bottom:26px;left:392px;max-width:560px;margin:auto;background:#fff;border:1px solid #9fb096;border-radius:12px;padding:10px 12px;box-shadow:0 3px 14px #0004}
+#kijk .kop{display:flex;align-items:center;gap:8px}
+#kijk .kop div{flex:1;text-align:center;line-height:1.3}
+#kijk button{margin:0;padding:9px 6px;min-height:44px}
+#kijk .kop button{width:52px;flex:none;font-size:1.3rem;line-height:1}
+#kijk .oord{display:flex;gap:6px;margin-top:8px}
+#kijk .oord button{font-size:.9rem}
+#kijk #kKlaar{margin-top:8px}
 [hidden]{display:none!important}
-@media(max-width:760px){body{flex-direction:column;height:auto}#kaart{order:-1;flex:none;height:46vh;width:100%;position:sticky;top:0;z-index:5}#paneel{width:100%;border:0;overflow:visible;background:var(--bg);position:relative;z-index:6}}
+@media(max-width:760px){body{flex-direction:column;height:auto}#kaart{order:-1;flex:none;height:46vh;width:100%;position:sticky;top:0;z-index:7;border-bottom:2px solid var(--line)}#paneel{width:100%;border:0;overflow:visible;background:var(--bg)}
+#kijk{left:8px;right:8px;bottom:calc(24px + env(safe-area-inset-bottom))}
+body.kijkt{overflow:hidden}
+body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
+@media(max-height:480px){#kijk{left:auto;right:8px;width:310px;max-width:none}}
 </style>
 </head>
 <body>
@@ -746,13 +758,18 @@ path.leaflet-interactive:focus{outline:none}
 <div id="bodem" class="klein"></div>
 <div id="res" hidden>
 <table><thead><tr><th>Ondergrond</th><th>Origineel</th><th>Nieuw</th></tr></thead><tbody id="tb"></tbody></table>
-<p class="klein" id="tip">Ken je een stuk? Tik erop op de kaart en geef aan hoe het was. De app onthoudt dat op dit toestel.</p>
+<p class="klein" id="tip">Wil je een stuk vermijden, of ken je het? Tik erop op de kaart. De app onthoudt je keuze op dit toestel. Tik op het bolletje om ze te wissen.</p>
 <button class="licht" id="twijfel">Toon twijfelstuk</button>
 <button id="dl">Download nieuwe gpx</button>
 </div>
 <p class="klein bron">Mul zand en modder zijn een inschatting op basis van OpenStreetMap en de bodemkaarten van Vlaanderen (Databank Ondergrond Vlaanderen) en Nederland (BRO, PDOK). Controleer ook of een pad open is. Je gpx blijft op je toestel; alleen de streek waar je rijdt, wordt bij de kaartdiensten opgevraagd. Kaart: VersaTiles.</p>
 </section>
 <div id="kaart"></div>
+<section id="kijk" aria-label="Twijfelstukken" hidden>
+<div class="kop"><button class="licht" id="kVorig" aria-label="Vorig stuk">‹</button><div aria-live="polite"><b id="kWat"></b><br><span class="klein" id="kNr"></span></div><button class="licht" id="kVolg" aria-label="Volgend stuk">›</button></div>
+<div class="oord"><button data-v="vermijd">Vermijd dit stuk</button><button class="licht" data-v="goed">Is goed te doen</button></div>
+<button class="licht" id="kKlaar">Terug naar overzicht</button>
+</section>
 <script>/* @preserve
  * Leaflet 1.9.4, a JS library for interactive maps. https://leafletjs.com
  * (c) 2010-2023 Vladimir Agafonkin, (c) 2010-2011 CloudMade
@@ -992,10 +1009,10 @@ function snoei(net,pad,max,keer,straal){ // doodlopende heen-en-weertjes weg, be
   }
   return pad;
 }
-function meet(net,pad){const k=[0,0,0,0,0,0];for(const e of pad)k[net.E.kl[e>>1]]+=net.E.len[e>>1];const L=k.reduce((a,b)=>a+b,0);return {k,L,u:L?1-k[0]/L:0}}
+function meet(net,pad){const k=[0,0,0,0,0,0];for(const e of pad)k[net.E.kl[e>>1]]+=net.E.len[e>>1];const L=k.reduce((a,b)=>a+b,0);let v=0;if(net.E.mijd)for(const e of pad)if(net.E.mijd[e>>1])v+=net.E.len[e>>1];return {k,L,v,u:L?1-k[0]/L:0}}
 function vorm(net,pad){ // stukken per ondergrond
   const uit=[];for(const e of pad){let g=net.E.geo[e>>1];if(e&1)g=g.slice().reverse();const c=net.E.kl[e>>1],l=uit[uit.length-1];
-    if(l&&l.c===c){l.g.push(...g.slice(1));l.L+=net.E.len[e>>1]}else uit.push({c,g:g.slice(),L:net.E.len[e>>1]})}
+    if(l&&l.c===c){l.g.push(...g.slice(1));l.L+=net.E.len[e>>1];l.w.push(e>>1)}else uit.push({c,g:g.slice(),L:net.E.len[e>>1],w:[e>>1]})}
   return uit;
 }
 function maakPoorten(net,p,stap,r,ban){
@@ -1022,7 +1039,7 @@ function volgOrigineel(net,p){
 function stuur(net,poorten,lam,tr,w,r){
   const E=net.E,kF=new Float64Array(net.M),kB=new Float64Array(net.M),v=Math.exp(lam),o=Math.exp(-lam);
   const f={droog:[v,o,o*1.7+.3,o*2.2+1,o*3+3,o*8+30],gewoon:[v,o,o*1.3+.1,o*2+.6,o*4+8,o*5+15],nat:[v,o,o*1.6+.3,o*2.6+1.2,o*7+25,o*5+15]}[w];
-  for(let i=0;i<net.M;i++){const c=E.len[i]*E.druk[i]*f[E.kl[i]]*(E.dist[i]>25?tr:1)+4;kF[i]=c*(E.vf[i]?40:1);kB[i]=c*(E.vb[i]?40:1)}
+  for(let i=0;i<net.M;i++){const c=E.len[i]*E.druk[i]*f[E.kl[i]]*(E.dist[i]>25?tr:1)*(E.mijd&&E.mijd[i]?80:1)+4;kF[i]=c*(E.vf[i]?40:1);kB[i]=c*(E.vb[i]?40:1)}
   const pad=zoek(net,kF,kB,poorten,r*4*Math.max(v,o));
   if(!pad)return null;
   snoei(net,pad,150,net.keer,r*2.5);return {pad,lam,tr,...meet(net,pad)};
@@ -1234,7 +1251,7 @@ async function haalBodem(p,cor){ // geeft vlakken, [] buiten Vlaanderen of null 
 }
 
 /* ---------- eigen oordelen ---------- */
-const OORDEEL={mul:"Mul zand",modder:"Modder",goed:"Goed te doen"};
+const OORDEEL={vermijd:"Vermijden",mul:"Mul zand",modder:"Modder",goed:"Goed te doen"};
 let eigen=[];try{eigen=JSON.parse(localStorage.getItem("gpx-bijsturen-oordelen"))||[]}catch(e){}
 function bewaarEigen(){try{localStorage.setItem("gpx-bijsturen-oordelen",JSON.stringify(eigen));return true}catch(e){return false}}
 function dichtsteWeg(net,la,lo){
@@ -1245,10 +1262,12 @@ function dichtsteWeg(net,la,lo){
 }
 function pasToe(net,w){ // klasse van elk wegstuk voor de toestand van nu
   const E=net.E;for(let i=0;i<net.M;i++)E.kl[i]=schat(E.kb[i],E.na[i],E.bo[i],w);
+  E.mijd=new Uint8Array(net.M);
   for(const o of eigen){
     if(o.la<net.doos[0]||o.la>net.doos[2]||o.lo<net.doos[1]||o.lo>net.doos[3])continue;
     const {i,m}=dichtsteWeg(net,o.la,o.lo);if(m>15)continue;
-    if(o.v==="goed"){if(E.kl[i]>0)E.kl[i]=KL.U}
+    if(o.v==="vermijd")E.mijd[i]=1;
+    else if(o.v==="goed"){if(E.kl[i]>0)E.kl[i]=KL.U}
     else if(o.v==="mul")E.kl[i]=KL.Z;
     else E.kl[i]=w==="droog"?KL.S:KL.M;
   }
@@ -1328,7 +1347,7 @@ async function reken1(){
   const max=Math.min(orig.L,lengte(route)*1.03)*cap;
   const ok=()=>{const a=reeks.filter(x=>x.L<=max);return a.length?a:[reeks.reduce((a,b)=>b.L<a.L?b:a)]};
   const last=x=>(3*x.k[5]+(w==="nat"?3:1.5)*x.k[4]+.25*x.k[3])/x.L; // mul zand, modder en zachte stukken wegen altijd mee
-  const score=x=>last(x)+(m==="U"?-x.u:m==="P"?x.u:Math.abs(x.u-doel)*2);
+  const score=x=>last(x)+(x.v?5+x.v/x.L:0)+(m==="U"?-x.u:m==="P"?x.u:Math.abs(x.u-doel)*2);
   const kies=()=>ok().reduce((a,b)=>{const d=score(b)-score(a);return d<-.005||Math.abs(d)<=.005&&b.L<a.L?b:a});
   // verfijn rond het doel of rond de grens van de toegelaten lengte
   for(let i=0;i<5;i++){
@@ -1346,7 +1365,7 @@ function toon(m,doel,max){
   L.polyline(nieuw.punten,{color:"#fff",weight:9,opacity:.9}).addTo(lNieuw);
   for(const q of s)L.polyline(q.g,{color:kleur(q.c),weight:5}).bindTooltip(KLAS[q.c][1]+", "+Math.round(q.L)+" m",{sticky:true}).addTo(lNieuw);
   twijfels=s.filter(q=>q.c>=3&&q.L>=80||q.c===2&&q.L>=400).sort((a,b)=>b.c-a.c||b.L-a.L);ti=0;
-  $("twijfel").hidden=!twijfels.length;$("twijfel").textContent="Toon twijfelstuk (1 van "+twijfels.length+")";
+  $("twijfel").hidden=!twijfels.length;$("twijfel").textContent=twijfels.length===1?"Bekijk 1 twijfelstuk op de kaart":"Bekijk "+twijfels.length+" twijfelstukken op de kaart";
   const pc=x=>Math.round(x*100)+"%";
   $("tb").innerHTML=KLAS.map(([k,n],i)=>'<tr><td><i class="k" style="background:var(--'+k+')"></i>'+n+'</td><td>'+km(orig.k[i])+'</td><td>'+km(nieuw.k[i])+'</td></tr>').join("")
     +'<tr class="tot"><td>Totaal (km)</td><td>'+km(orig.L)+'</td><td>'+km(nieuw.L)+'</td></tr><tr class="tot"><td>Onverhard</td><td>'+pc(orig.u)+'</td><td>'+pc(nieuw.u)+'</td></tr>';
@@ -1354,6 +1373,7 @@ function toon(m,doel,max){
   let t="Klaar: "+pc(nieuw.u)+" onverhard in plaats van "+pc(orig.u)+".";
   if(m==="X"&&Math.abs(nieuw.u-doel)>.04)t+=" Precies "+pc(doel)+" lukt hier niet"+(nieuw.u<doel?". Laat meer afwijking of een langere route toe voor meer onverhard.":"; dit komt er het dichtst bij.");
   if(nieuw.L>max*1.002)t+=" Let op: korter dan dit lukt niet.";
+  if(nieuw.v)t+=" Eén of meer stukken die je wilt vermijden, zitten er nog in: er is geen weg omheen. Laat meer afwijking of een langere route toe.";
   status(t);
 }
 $("file").onchange=e=>{laad(e.target.files[0]);e.target.value=""};
@@ -1367,15 +1387,39 @@ document.querySelectorAll("input[name=w]").forEach(x=>x.onchange=herreken);
 $("pct").oninput=()=>$("pctO").textContent=$("pct").value+"%";
 ["pct","cor","cap"].forEach(i=>$(i).onchange=herreken);
 $("go").onclick=reken;
-$("twijfel").onclick=()=>{const q=twijfels[ti];kaart.fitBounds(L.latLngBounds(q.g),{padding:[60,60],maxZoom:16});
-  {const z=q.g[q.g.length>>1];L.popup().setLatLng(z).setContent(KLAS[q.c][1]+", "+Math.round(q.L)+" m").openOn(kaart)}
-  ti=(ti+1)%twijfels.length;$("twijfel").textContent="Toon twijfelstuk ("+(ti+1)+" van "+twijfels.length+")"};
+const lStuk=L.layerGroup().addTo(kaart);let terugY=0;
+function toonStuk(){
+  if(!twijfels.length){sluitKijk();return}
+  ti=(ti+twijfels.length)%twijfels.length;const q=twijfels[ti];lStuk.clearLayers();kaart.closePopup();
+  L.polyline(q.g,{color:"#ffe14a",weight:15,opacity:.95,interactive:false}).addTo(lStuk);L.polyline(q.g,{color:kleur(q.c),weight:6,interactive:false}).addTo(lStuk);
+  $("kWat").textContent=KLAS[q.c][1]+", "+(q.L<1000?Math.round(q.L/10)*10+" m":km(q.L)+" km");$("kNr").textContent="Stuk "+(ti+1)+" van "+twijfels.length;
+  const smal=innerWidth<=760,laag=innerHeight<=480;kaart.fitBounds(L.latLngBounds(q.g),{paddingTopLeft:[40,40],paddingBottomRight:laag?[350,40]:[40,$("kijk").offsetHeight+54],maxZoom:16,animate:!smal});
+}
+function openKijk(){terugY=scrollY;document.body.classList.add("kijkt");$("kijk").hidden=false;kaart.invalidateSize({animate:false});toonStuk();$("kVolg").focus({preventScroll:true})}
+function sluitKijk(){
+  document.body.classList.remove("kijkt");$("kijk").hidden=true;lStuk.clearLayers();kaart.invalidateSize({animate:false});scrollTo(0,terugY);
+  if(nieuw)kaart.fitBounds(L.latLngBounds(nieuw.punten),{padding:[20,20],animate:false});
+}
+$("twijfel").onclick=openKijk;$("kKlaar").onclick=sluitKijk;
+$("kVorig").onclick=()=>{ti--;toonStuk()};$("kVolg").onclick=()=>{ti++;toonStuk()};
+addEventListener("keydown",e=>{if($("kijk").hidden)return;if(e.key==="Escape")sluitKijk()});
+document.querySelectorAll("#kijk .oord button").forEach(b=>b.onclick=async()=>{
+  if(bezig||!twijfels.length)return;const q=twijfels[ti],i=ti,v=b.dataset.v;
+  // een stuk kan uit meerdere weggedeelten bestaan: elk krijgt het oordeel
+  for(const w of q.w){const g=net.E.geo[w],m=verdicht(g,5),z=m[m.length>>1];eigen=eigen.filter(o=>dichtsteWeg(net,o.la,o.lo).i!==w);eigen.push({la:+z[0].toFixed(6),lo:+z[1].toFixed(6),v})}
+  const ok=bewaarEigen();$("kNr").textContent="Route wordt aangepast…";
+  await reken();if(!nieuw||!twijfels.length){sluitKijk();return}
+  const nog=twijfels.findIndex(x=>x.w.some(y=>q.w.includes(y)));
+  ti=nog<0?Math.min(i,twijfels.length-1):Math.min(nog+1,twijfels.length-1);toonStuk();
+  if(v==="vermijd")$("kNr").textContent=(nog<0?"Vermeden. ":"Dat stuk kan niet vermeden worden binnen deze afwijking en lengte. ")+$("kNr").textContent;
+  if(!ok)$("kNr").textContent+=". Je browser kon dit niet bewaren.";
+});
 function toonEigen(){
   lEigen.clearLayers();
-  eigen.forEach(o=>L.circleMarker([o.la,o.lo],{radius:8,color:"#fff",weight:2,fillOpacity:1,fillColor:kleur(o.v==="goed"?KL.U:o.v==="mul"?KL.Z:KL.M),bubblingMouseEvents:false}).on("click",()=>vraagOordeel(o.la,o.lo,o)).addTo(lEigen));
+  eigen.forEach(o=>L.circleMarker([o.la,o.lo],{radius:8,color:"#fff",weight:2,fillOpacity:1,fillColor:o.v==="vermijd"?"#222":kleur(o.v==="goed"?KL.U:o.v==="mul"?KL.Z:KL.M),bubblingMouseEvents:false}).on("click",()=>vraagOordeel(o.la,o.lo,o)).addTo(lEigen));
 }
 function vraagOordeel(la,lo,oud){
-  const d=document.createElement("div");d.className="oordeel";d.innerHTML="<b>"+(oud?"Jij gaf aan: "+OORDEEL[oud.v].toLowerCase():"Hoe was het hier?")+"</b>";
+  const d=document.createElement("div");d.className="oordeel";d.innerHTML="<b>"+(oud?"Jij gaf aan: "+OORDEEL[oud.v].toLowerCase():"Wat wil je met dit stuk?")+"</b>";
   const knop=(t,f)=>{const b=document.createElement("button");b.className="licht";b.textContent=t;b.onclick=()=>{f();const ok=bewaarEigen();kaart.closePopup();toonEigen();reken().then(()=>{if(!ok)status("Dit oordeel geldt nu, maar je browser kon het niet bewaren.",true)})};d.append(b)};
   if(oud)knop("Verwijder",()=>eigen=eigen.filter(x=>x!==oud));
   else for(const v in OORDEEL)knop(OORDEEL[v],()=>eigen.push({la:+la.toFixed(6),lo:+lo.toFixed(6),v}));
