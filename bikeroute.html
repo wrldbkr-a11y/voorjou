@@ -1561,7 +1561,7 @@ async function reken1(){
     pasToe(net,w);orig=meet(net,net.orig);
     const poorten=poortenVoor(net,Math.max(1500,cor*2.5),r);reeks=[];reeks.poorten=poorten;
     for(let l=-1.8;l<=1.81;l+=.3){status("Routes vergelijken ("+Math.round((l+1.8)/3.6*100)+"%)…");await slaap(5);for(const tr of [1,1.6]){const x=stuur(net,poorten,l,tr,w,r);if(x)reeks.push(x)}
-      if(Math.round((l+1.8)/.3)%2===0||l<0)for(const dp of [.6,.3]){await slaap(0);const x=stuur(net,poorten,l,1.6,w,r,null,dp);if(x)reeks.push(x)}}
+      for(const dp of [.6,.3]){await slaap(0);const x=stuur(net,poorten,l,1.6,w,r,null,dp);if(x)reeks.push(x)}}
     if(!via.length&&mag(net,net.orig))reeks.push({pad:net.orig,lam:0,tr:0,dp:0,...meet(net,net.orig)}); // het origineel past altijd binnen de lengte
     if(!reeks.length)throw Error("Ik vind hier geen doorlopende route zonder verboden weg. Laat een grotere afwijking toe.");
     reeksKey=rk;
@@ -1570,8 +1570,14 @@ async function reken1(){
   if(via.length){let k=1e12;for(const x of reeks)k=Math.min(k,x.L);max=Math.max(max,k*(ritKm?1+RITMARGE:cap))} // een viapunt mag de rit langer maken
   const ok=()=>{const a=reeks.filter(x=>x.L<=max);return a.length?a:[reeks.reduce((a,b)=>b.L<a.L?b:a)]};
   const last=x=>(9*x.k[5]+(w==="nat"?3:1.5)*x.k[4]+.25*x.k[3])/x.L; // mul zand, modder en zachte stukken wegen altijd mee
-  const score=x=>last(x)+(x.tw?3+5*x.tw/x.L:0)+3*x.tv/x.L-.25*x.fp/x.L+(ritKm?Math.max(0,Math.abs(x.L/ritKm/1000-1)-RITMARGE)*12:0)+(ritKm?0:12*x.db/x.L)+(ritKm?12*x.db/x.L+Math.max(0,x.gw/x.L-RITGROOT)*25:0)+(2*x.gw+.1*x.lg+1.2*x.tl+KLIM[klim()][1]*x.in_)/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-1.5*x.u:m==="P"?5*x.u:Math.abs(x.u-doel)*5);
+  const score=x=>last(x)+(x.tw?3+5*x.tw/x.L:0)+3*x.tv/x.L-.25*x.fp/x.L+(ritKm?Math.max(0,Math.abs(x.L/ritKm/1000-1)-RITMARGE)*12:0)+(ritKm?0:12*x.db/x.L)+(ritKm?12*x.db/x.L+Math.max(0,x.gw/x.L-RITGROOT)*25:0)+(3*x.gw+.1*x.lg+1.2*x.tl+KLIM[klim()][1]*x.in_)/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-1.5*x.u:m==="P"?2.2*x.u:Math.abs(x.u-doel)*5);
   const kies=()=>ok().reduce((a,b)=>{const d=score(b)-score(a);return d<-.005||Math.abs(d)<=.005&&b.L<a.L?b:a});
+  // per ondergrond de rustigste route die net binnen de lengte past, zodat elke keuze echte kandidaten heeft
+  if(reeks.fijn!==max){status("Rustige wegen binnen de lengte zoeken…");
+    for(const l of [-1.2,-.6,-.3,0,.3,.6,1.2]){const rij=reeks.filter(x=>x.tr===1.6&&Math.abs(x.lam-l)<.01),past=rij.filter(x=>x.L<=max).map(x=>x.dp),niet=rij.filter(x=>x.L>max).map(x=>x.dp);
+      if(!niet.length)continue;let a=past.length?Math.max(...past):.05,b=Math.min(...niet.filter(d=>d>a),1);
+      for(let i=0;i<3;i++){const d=(a+b)/2,x=stuur(net,reeks.poorten,l,1.6,w,r,null,d);if(!x)break;reeks.push(x);if(x.L<=max)a=d;else b=d;await slaap(0)}}
+    reeks.fijn=max}
   // verfijn rond het doel of rond de grens van de toegelaten lengte
   for(let i=0;i<5;i++){
     const nu=kies(),rij=reeks.filter(x=>x.tr===nu.tr&&x.dp===nu.dp).sort((a,b)=>a.lam-b.lam),j=rij.indexOf(nu);let paar=null;
@@ -1598,7 +1604,7 @@ async function reken1(){
       const x=stuur(net,reeks.poorten,lam,tr,w,r,ex,dp);if(!x)break;x.x=1;reeks.push(x);bron=x;
       if(x.db<best.db-50&&x.L<=max*(ritKm?1:1.2)){best=x;grens=Math.max(grens,x.L)}}
     lusExtra=grens>max?max:0;max=grens} // een lus in plaats van heen en terug mag de rit iets langer maken
-  nieuw=kies();reeks=Object.assign(reeks.filter(x=>!x.x),{poorten:reeks.poorten});toon(m,doel,max);toonEigen();
+  nieuw=kies();reeks=Object.assign(reeks.filter(x=>!x.x),{poorten:reeks.poorten,fijn:reeks.fijn});toon(m,doel,max);toonEigen();
 }
 const lWerk=L.layerGroup().addTo(kaart);
 function toonWerken(){
