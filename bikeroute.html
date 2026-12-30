@@ -1561,7 +1561,7 @@ async function reken1(){
     pasToe(net,w);orig=meet(net,net.orig);
     const poorten=poortenVoor(net,Math.max(1500,cor*2.5),r);reeks=[];reeks.poorten=poorten;
     for(let l=-1.8;l<=1.81;l+=.3){status("Routes vergelijken ("+Math.round((l+1.8)/3.6*100)+"%)…");await slaap(5);for(const tr of [1,1.6]){const x=stuur(net,poorten,l,tr,w,r);if(x)reeks.push(x)}
-      if(Math.round((l+1.8)/.3)%2===0)for(const dp of [.6,.3]){await slaap(0);const x=stuur(net,poorten,l,1.6,w,r,null,dp);if(x)reeks.push(x)}}
+      if(Math.round((l+1.8)/.3)%2===0||l<0)for(const dp of [.6,.3]){await slaap(0);const x=stuur(net,poorten,l,1.6,w,r,null,dp);if(x)reeks.push(x)}}
     if(!via.length&&mag(net,net.orig))reeks.push({pad:net.orig,lam:0,tr:0,dp:0,...meet(net,net.orig)}); // het origineel past altijd binnen de lengte
     if(!reeks.length)throw Error("Ik vind hier geen doorlopende route zonder verboden weg. Laat een grotere afwijking toe.");
     reeksKey=rk;
@@ -1570,7 +1570,7 @@ async function reken1(){
   if(via.length){let k=1e12;for(const x of reeks)k=Math.min(k,x.L);max=Math.max(max,k*(ritKm?1+RITMARGE:cap))} // een viapunt mag de rit langer maken
   const ok=()=>{const a=reeks.filter(x=>x.L<=max);return a.length?a:[reeks.reduce((a,b)=>b.L<a.L?b:a)]};
   const last=x=>(9*x.k[5]+(w==="nat"?3:1.5)*x.k[4]+.25*x.k[3])/x.L; // mul zand, modder en zachte stukken wegen altijd mee
-  const score=x=>last(x)+(x.tw?3+5*x.tw/x.L:0)+3*x.tv/x.L-.25*x.fp/x.L+(ritKm?Math.max(0,Math.abs(x.L/ritKm/1000-1)-RITMARGE)*12:0)+(ritKm?0:12*x.db/x.L)+(ritKm?12*x.db/x.L+Math.max(0,x.gw/x.L-RITGROOT)*25:0)+(2*x.gw+.1*x.lg+1.2*x.tl+KLIM[klim()][1]*x.in_)/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-x.u:m==="P"?x.u:Math.abs(x.u-doel)*2);
+  const score=x=>last(x)+(x.tw?3+5*x.tw/x.L:0)+3*x.tv/x.L-.25*x.fp/x.L+(ritKm?Math.max(0,Math.abs(x.L/ritKm/1000-1)-RITMARGE)*12:0)+(ritKm?0:12*x.db/x.L)+(ritKm?12*x.db/x.L+Math.max(0,x.gw/x.L-RITGROOT)*25:0)+(2*x.gw+.1*x.lg+1.2*x.tl+KLIM[klim()][1]*x.in_)/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-1.5*x.u:m==="P"?5*x.u:Math.abs(x.u-doel)*5);
   const kies=()=>ok().reduce((a,b)=>{const d=score(b)-score(a);return d<-.005||Math.abs(d)<=.005&&b.L<a.L?b:a});
   // verfijn rond het doel of rond de grens van de toegelaten lengte
   for(let i=0;i<5;i++){
@@ -1638,7 +1638,7 @@ let lusExtra=0;
 const lKm=L.layerGroup();
 function toonKm(){
   lKm.clearLayers();if(!nieuw||!nieuw.punten||!lNieuw.hasLayer(lKm))return;
-  const p=nieuw.punten,mpp=40075016*Math.cos(p[0][0]*D2)/(256*2**kaart.getZoom()),stap=[1,2,5,10,20,50].find(k=>k*1000/mpp>=70)||100;let L0=0,nu=stap*1000;
+  const p=nieuw.punten,mpp=40075016*Math.cos(p[0][0]*D2)/(256*2**kaart.getZoom());let stap=[1,2,5,10,20,50].find(k=>k*1000/mpp>=70)||100;let L0=0;stap=[stap,20,10,5,2,1].find(k=>k<=stap&&k*2000<=nieuw.L)||1;let nu=stap*1000;
   for(let i=1;i<p.length;i++){const l=afst(...p[i-1],...p[i]);
     while(l&&L0+l>=nu){const f=(nu-L0)/l,t=nu/1000;L.marker([p[i-1][0]+(p[i][0]-p[i-1][0])*f,p[i-1][1]+(p[i][1]-p[i-1][1])*f],{interactive:false,keyboard:false,icon:L.divIcon({className:"kmb",iconSize:[t>99?30:24,19],html:""+t})}).addTo(lKm);nu+=stap*1000}
     L0+=l}
@@ -1665,6 +1665,7 @@ function toon(m,doel,max){
   $("anders").hidden=!ritKm;$("res").hidden=false;$("dl").disabled=false;
   let t="Klaar: "+(vast||ritKm?km(nieuw.L)+" km, "+pc(nieuw.u)+" onverhard.":pc(nieuw.u)+" onverhard in plaats van "+pc(orig.u)+".");
   if(m==="X"&&Math.abs(nieuw.u-doel)>.04)t+=" Precies "+pc(doel)+" lukt hier niet"+(nieuw.u<doel?". Laat meer afwijking of een langere route toe voor meer onverhard.":"; dit komt er het dichtst bij.");
+  if(m==="P"&&nieuw.u>.12)t+=" Meer verhard lukt hier enkel langs grote of drukke wegen, of met een langere route.";
   if(ritKm&&nieuw.gw>nieuw.L*RITGROOT)t+=" "+Math.round(nieuw.gw/nieuw.L*100)+"% gaat over een hoofdbaan: ik vond hier geen andere weg. Een andere rondrit of richting kan helpen.";
   if(ritKm&&!via.length&&Math.abs(nieuw.L/ritKm/1000-1)>RITMARGE+.001)t+=" "+ritKm+" km (4% meer of minder) lukt hier niet. Kies een andere richting of probeer opnieuw.";
   if(lopen.length)t+=" "+(lopen.length===1?"Op één plek stap je even af":"Op "+lopen.length+" plekken stap je even af")+" (samen "+Math.round(nieuw.tv)+" m, zwarte stippellijn).";
