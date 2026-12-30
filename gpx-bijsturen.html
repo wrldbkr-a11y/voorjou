@@ -1052,8 +1052,9 @@ function langsReeksen(net,pad){ // aaneengesloten stukken fietspad langs een gro
     if(z===3){if(!l||gat>150)uit.push(l={L:0,w:[],p:[]});else l.L+=gat,l.p.push(...l.tus);gat=0;l.tus=[];l.L+=d;l.w.push(w);l.p.push(e)}
     else if(l){gat+=d;l.tus.push(e)}}
   return uit}
+const dubbel=(net,pad)=>{const z=new Set();let d=0;for(const e of pad){const w=e>>1;if(z.has(w))d+=net.E.len[w];z.add(w)}return d};
 const teLang=(net,pad)=>langsReeksen(net,pad).filter(q=>q.L>LANGMAX&&!(net.E.oke&&q.w.every(w=>net.E.oke[w])));
-function meet(net,pad){let in_=0;if(net.E.hf)for(const e of pad)in_+=(e&1?net.E.hb:net.E.hf)[e>>1];const k=[0,0,0,0,0,0];for(const e of pad)k[net.E.kl[e>>1]]+=net.E.len[e>>1];const L=k.reduce((a,b)=>a+b,0);let v=0;if(net.E.mijd)for(const e of pad)if(net.E.mijd[e>>1])v+=net.E.len[e>>1];let fp=0,gw=0,lg=0;for(const e of pad){const z=net.E.soort[e>>1],l=net.E.len[e>>1];if(z===1)fp+=l;else if(z===2)gw+=l;else if(z===3)lg+=l}return {k,L,v,fp,gw,lg,in_,tl:teLang(net,pad).reduce((a,q)=>a+q.L-LANGMAX,0),u:L?1-k[0]/L:0}}
+function meet(net,pad){let in_=0;if(net.E.hf)for(const e of pad)in_+=(e&1?net.E.hb:net.E.hf)[e>>1];const k=[0,0,0,0,0,0];for(const e of pad)k[net.E.kl[e>>1]]+=net.E.len[e>>1];const L=k.reduce((a,b)=>a+b,0);let v=0;if(net.E.mijd)for(const e of pad)if(net.E.mijd[e>>1])v+=net.E.len[e>>1];let fp=0,gw=0,lg=0;for(const e of pad){const z=net.E.soort[e>>1],l=net.E.len[e>>1];if(z===1)fp+=l;else if(z===2)gw+=l;else if(z===3)lg+=l}return {k,L,v,fp,gw,lg,in_,db:dubbel(net,pad),tl:teLang(net,pad).reduce((a,q)=>a+q.L-LANGMAX,0),u:L?1-k[0]/L:0}}
 function vorm(net,pad){ // stukken per ondergrond
   const uit=[];for(const e of pad){let g=net.E.geo[e>>1];if(e&1)g=g.slice().reverse();const c=net.E.kl[e>>1],l=uit[uit.length-1];
     if(l&&l.c===c){l.g.push(...g.slice(1));l.L+=net.E.len[e>>1];l.w.push(e>>1)}else uit.push({c,g:g.slice(),L:net.E.len[e>>1],w:[e>>1]})}
@@ -1083,7 +1084,7 @@ function volgOrigineel(net,p){
 function stuur(net,poorten,lam,tr,w,r,extra){
   const kk=net.E.hf?KLIM[klim()][0]*Math.exp(Math.abs(lam)/2):0;
   const E=net.E,kF=new Float64Array(net.M),kB=new Float64Array(net.M),v=Math.exp(lam),o=Math.exp(-lam);
-  const f={droog:[v,o,o*1.7+.3,o*2.2+1,o*3+3,o*8+30],gewoon:[v,o,o*1.3+.1,o*2+.6,o*4+8,o*5+15],nat:[v,o,o*1.6+.3,o*2.6+1.2,o*7+25,o*5+15]}[w];
+  const f={droog:[v,o,o*1.7+.3,o*2.2+1,o*3+3,o*8+40],gewoon:[v,o,o*1.3+.1,o*2+.6,o*4+8,o*6+30],nat:[v,o,o*1.6+.3,o*2.6+1.2,o*7+25,o*6+25]}[w];
   for(let i=0;i<net.M;i++){const c=E.len[i]*(E.oke&&E.oke[i]?Math.min(E.druk[i],1.5):E.druk[i])*f[E.kl[i]]*(E.dist[i]>25?tr:1)*(E.mijd&&E.mijd[i]?80:1)*(extra?extra[i]:1)+4;kF[i]=(c+(kk?kk*E.hf[i]:0))*(E.vf[i]?40:1);kB[i]=(c+(kk?kk*E.hb[i]:0))*(E.vb[i]?40:1)}
   const pad=zoek(net,kF,kB,poorten,r*4*Math.max(v,o));
   if(!pad)return null;
@@ -1469,8 +1470,8 @@ async function reken1(){
   }
   const max=ritKm?ritKm*1050:Math.min(orig.L,lengte(route)*1.03)*cap;
   const ok=()=>{const a=reeks.filter(x=>x.L<=max);return a.length?a:[reeks.reduce((a,b)=>b.L<a.L?b:a)]};
-  const last=x=>(3*x.k[5]+(w==="nat"?3:1.5)*x.k[4]+.25*x.k[3])/x.L; // mul zand, modder en zachte stukken wegen altijd mee
-  const score=x=>last(x)+(ritKm&&x.L<ritKm*900?(ritKm*900-x.L)/ritKm/1000*3:0)+(2*x.gw+.1*x.lg+1.2*x.tl+KLIM[klim()][1]*x.in_)/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-x.u:m==="P"?x.u:Math.abs(x.u-doel)*2);
+  const last=x=>(9*x.k[5]+(w==="nat"?3:1.5)*x.k[4]+.25*x.k[3])/x.L; // mul zand, modder en zachte stukken wegen altijd mee
+  const score=x=>last(x)+(ritKm&&x.L<ritKm*900?(ritKm*900-x.L)/ritKm/1000*3:0)+(ritKm?2*x.db/x.L:0)+(2*x.gw+.1*x.lg+1.2*x.tl+KLIM[klim()][1]*x.in_)/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-x.u:m==="P"?x.u:Math.abs(x.u-doel)*2);
   const kies=()=>ok().reduce((a,b)=>{const d=score(b)-score(a);return d<-.005||Math.abs(d)<=.005&&b.L<a.L?b:a});
   // verfijn rond het doel of rond de grens van de toegelaten lengte
   for(let i=0;i<5;i++){
@@ -1615,13 +1616,15 @@ $("rMaak").onclick=()=>{const k=Math.round(+$("rKm").value);if(!(k>=5&&k<=200)){
 /* rondrit: punten op een cirkel door de start; de cirkel groeit of krimpt tot de afstand klopt */
 async function rondrit(st,k,ri){
   const mik=k*1000*.95;let beste=null,fout=null;
-  for(let poging=0;poging<4&&!beste;poging++){
+  for(let poging=0;poging<6&&!(beste&&beste.af<.08&&beste.dub<.06);poging++){
+    let hier=null;
     const hoek=ri===""?Math.random()*360:+ri+(Math.random()-.5)*50+(poging?(poging%2?1:-1)*35*poging:0),keer=Math.random()<.5?1:-1;let om=mik/1.3;
     for(let i=0;i<5;i++){
       const rr=om/2/Math.PI,nP=6,pt=[];for(let a=0;a<=nP;a++){const h=(hoek+180+keer*a*360/nP)*D2,m=hoek*D2,dn=rr*(Math.cos(m)+Math.cos(h)),de=rr*(Math.sin(m)+Math.sin(h));pt.push(a===0||a===nP?st.slice():[st[0]+dn/111195,st[1]+de/111195/Math.cos(st[0]*D2)])}
       let p;try{p=await legRoute(pt,Math.min(1200,Math.max(300,rr*.18)))}catch(e){fout=e;break}
-      const af=Math.abs(lengte(p)/mik-1);if(!beste||af<beste.af)beste={p,af};if(af<.04)break;om*=Math.min(1.6,Math.max(.6,mik/lengte(p)));
+      const af=Math.abs(lengte(p)/mik-1);if(!hier||af<hier.af)hier={p,af,dub:p.dub||0};if(af<.04||af<.08&&p.dub>.1)break;om*=Math.min(1.6,Math.max(.6,mik/lengte(p)));
     }
+    if(hier&&(!beste||hier.af+hier.dub*2<beste.af+beste.dub*2))beste=hier;
     if(geblokkeerd||navigator.onLine===false)break;
   }
   if(!beste)throw Error(fout&&/kaartdienst|internet/i.test(fout.message)?fout.message:"Ik vind hier geen rondrit. Kies een andere richting, afstand of start.");
@@ -1638,7 +1641,7 @@ async function legRoute(pt,los){ // kortste rustige route langs alle punten; daa
     if(los)for(let i=1;i<pt.length-1;i++){const l=[];for(let j=0;j<n.N;j++)if(n.hoofd[j]&&afst(...pt[i],n.la[j],n.lo[j])<los)l.push(j);if(l.length)po[i]=l;else po[i]=null}
     pt.forEach((q,i)=>{if(!po[i])throw Error("Bij punt "+(i+1)+" vind ik geen weg in de buurt.");if(los&&i&&i<pt.length-1)return;const a=afst(q[0],q[1],n.la[po[i][0]],n.lo[po[i][0]]);if(a>1500)throw Error("Bij punt "+(i+1)+" vind ik geen weg in de buurt. Verplaats dat punt.")});
     for(let i=0;i<n.M;i++){const c=E.len[i]*E.druk[i]*[1,1.05,1.3,2.2,3,6][E.kl[i]]+4;kF[i]=c*(E.vf[i]?40:1);kB[i]=c*(E.vb[i]?40:1)}
-    if(los){const pad=zoek(n,kF,kB,po,1e9);if(!pad||!pad.length)continue;snoei(n,pad,1e9);const l=[];for(const e of pad){let g=E.geo[e>>1];if(e&1)g=g.slice().reverse();l.push(...(l.length?g.slice(1):g))}if(l.length>1)return l;continue}
+    if(los){const pad=zoek(n,kF,kB,po,1e9);if(!pad||!pad.length)continue;snoei(n,pad,1e9);const l=[];for(const e of pad){let g=E.geo[e>>1];if(e&1)g=g.slice().reverse();l.push(...(l.length?g.slice(1):g))}if(l.length>1){l.dub=dubbel(n,pad)/lengte(l);return l}continue}
     const uit=[];vast=[];let ok=true;
     for(let i=1;i<po.length&&ok;i++){if(po[i][0]===po[i-1][0])continue;const pad=zoek(n,kF,kB,[po[i-1],po[i]],1e9);if(!pad||!pad.length){ok=false;break}
       const l=[];for(const e of pad){let g=E.geo[e>>1];if(e&1)g=g.slice().reverse();l.push(...(l.length?g.slice(1):g))}vast.push(l);uit.push(...(uit.length?l.slice(1):l))}
