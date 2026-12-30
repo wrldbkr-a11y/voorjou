@@ -784,6 +784,7 @@ body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
 <button class="licht" id="twijfel">Toon twijfelstuk</button>
 <button class="licht" id="anders" hidden>Maak een andere rondrit</button>
 <button id="dl">Download nieuwe gpx</button>
+<p class="klein" id="bestand" style="margin:6px 0 0"></p>
 <button class="licht" id="deel" hidden>Deel met Garmin Connect of andere app</button>
 </div>
 <p class="klein bron">Mul zand en modder zijn een inschatting op basis van OpenStreetMap en de bodemkaarten van Vlaanderen (Databank Ondergrond Vlaanderen), Nederland (BRO, PDOK) en Duitsland (Datenquelle: BÜK200, (c) BGR, Hannover, 2018). Wegenwerken: GIPOD (Digitaal Vlaanderen, Athumi). Hoogtes: Terrain Tiles (Mapzen, AWS). Controleer ook of een pad open is. Je gpx blijft op je toestel; alleen de streek waar je rijdt, wordt bij de kaartdiensten opgevraagd. Kaart: VersaTiles.</p>
@@ -1279,7 +1280,7 @@ function profiel(p,hg){ // hoogtelijn om de 30 m, licht afgevlakt; stijgen en da
   return {q,h,op,neer,st};
 }
 /* ---------- kaarttegels (Mapbox Vector Tile, laag "streets") ---------- */
-function leesTegel(buf){
+function leesTegel(buf,laag="streets",soort=2){
   const b=new Uint8Array(buf),td=new TextDecoder(),dv=new DataView(b.buffer,b.byteOffset,b.byteLength);let uit=[],ext=4096;
   const vi=o=>{let r=0,m=1,x;do{x=b[o.p++];r+=(x&127)*m;m*=128}while(x&128);return r};
   const velden=(p,e,f)=>{const o={p};while(o.p<e){const t=vi(o),n=Math.floor(t/8),w=t&7;
@@ -1287,9 +1288,9 @@ function leesTegel(buf){
   velden(0,b.length,(n,p,e)=>{if(n!==3)return;let naam="";const keys=[],vals=[],fs=[];let ex=4096;
     velden(p,e,(k,x,y)=>{if(k===1)naam=td.decode(b.subarray(x,y));else if(k===2)fs.push([x,y]);else if(k===3)keys.push(td.decode(b.subarray(x,y)));else if(k===5)ex=x;
       else if(k===4){let v=null;velden(x,y,(a,c,d)=>{v=a===1?td.decode(b.subarray(c,d)):a===2?dv.getFloat32(c,true):a===3?dv.getFloat64(c,true):a===7?!!c:c});vals.push(v)}});
-    if(naam!=="streets")return;ext=ex;
+    if(naam!==laag)return;ext=ex;
     for(const [x,y] of fs){let g=0,tp=null,tg=null;velden(x,y,(k,c,d)=>{if(k===3)g=c;else if(k===2)tp=[c,d];else if(k===4)tg=[c,d]});
-      if(g!==2||!tg)continue;const pr={};if(tp){const o={p:tp[0]};while(o.p<tp[1]){const k=vi(o);pr[keys[k]]=vals[vi(o)]}}
+      if(g!==soort||!tg)continue;const pr={};if(tp){const o={p:tp[0]};while(o.p<tp[1]){const k=vi(o);pr[keys[k]]=vals[vi(o)]}}
       const o={p:tg[0]},l=[];let X=0,Y=0,c=null;const z=v=>v%2?-(v+1)/2:v/2;
       while(o.p<tg[1]){const cm=vi(o),id=cm&7,nn=Math.floor(cm/8);for(let i=0;i<nn&&id<3;i++){X+=z(vi(o));Y+=z(vi(o));if(id===1){c=[[X,Y]];l.push(c)}else c.push([X,Y])}}
       uit.push({p:pr,l})}
@@ -1431,6 +1432,22 @@ function zetWerken(net,w){ // een weg is dicht als hij echt door het werfvlak lo
 const door=new Set(); // afsluitingen waar je toch door wilt
 function zetToe(net){net.E.toe=net.E.werf.map(j=>j&&door.has(net.werk[j-1].id)?0:j)}
 function wisselDoor(id){if(bezig||!net)return;door.has(id)?door.delete(id):door.add(id);zetToe(net);reeksKey="";kaart.closePopup();toonWerken();reken()}
+/* ---------- naam van het dorp bij een punt ---------- */
+const dorpen=new Map();
+async function dorp(q){ // stad, stadje of dorp; geen gehucht of wijk. "" als het niet lukt
+  const sl=q.map(z=>z.toFixed(3)).join();if(dorpen.has(sl))return dorpen.get(sl);
+  const gewicht={capital:2.5,state_capital:2.5,city:2.5,town:1.4,village:1};let best=null,fout=false;
+  for(const [z,rond] of [[13,1],[10,0]]){
+    const s=2**z,X=(q[1]+180)/360*s,Y=(1-Math.asinh(Math.tan(q[0]*D2))/Math.PI)/2*s,taken=[];
+    for(let a=-rond;a<=rond;a++)for(let b=-rond;b<=rond;b++)taken.push((async()=>{const x=Math.floor(X)+a,y=Math.floor(Y)+b,k="dorp|"+z+"/"+x+"/"+y;let l=await haal(k);
+      if(!l){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),12000);try{const res=await fetch("https://tiles.versatiles.org/tiles/osm/"+z+"/"+x+"/"+y,{signal:ac.signal});
+        if(res.status===404||res.status===204)l=[];else if(!res.ok)throw 0;else{const t=leesTegel(await res.arrayBuffer(),"place_labels",1);l=t.f.filter(f=>gewicht[f.p.kind]&&f.p.name).map(f=>[f.p.kind,f.p["name:nl"]||f.p.name_nl||f.p.name,x+f.l[0][0][0]/t.ext,y+f.l[0][0][1]/t.ext])}bewaar(k,l)}catch(e){fout=true;return}finally{clearTimeout(tm)}}
+      for(const [soort,n,px,py] of l){const d=Math.hypot(px-X,py-Y)/gewicht[soort];if(!best||d<best.d)best={d,n}}})());
+    await Promise.all(taken);if(best||fout)break}
+  let n=best?best.n:"";const del=n.split(" - ");
+  if(del.length>1)n=q[0]>50.75&&q[0]<50.93&&q[1]>4.23&&q[1]<4.5?del[del.length-1]:del[0]; // Brussel: de Nederlandse naam staat achteraan
+  if(n)dorpen.set(sl,n);return n;
+}
 /* ---------- eigen oordelen ---------- */
 const OORDEEL={vermijd:"Vermijden",mul:"Mul zand",modder:"Modder",goed:"Goed te doen"};
 let eigen=[];try{eigen=JSON.parse(localStorage.getItem("gpx-bijsturen-oordelen"))||[]}catch(e){}
@@ -1632,7 +1649,7 @@ function toon(m,doel,max){
   $("tb").innerHTML=KLAS.map(([k,n],i)=>'<tr><td><i class="k" style="background:var(--'+k+')"></i>'+n+'</td><td>'+km(orig.k[i])+'</td><td>'+km(nieuw.k[i])+'</td></tr>').join("")
     +'<tr class="tot"><td>Totaal (km)</td><td>'+km(orig.L)+'</td><td>'+km(nieuw.L)+'</td></tr><tr class="tot"><td>Onverhard</td><td>'+pc(orig.u)+'</td><td>'+pc(nieuw.u)+'</td></tr><tr><td>Enkel fietsers, geen auto\'s</td><td>'+km(orig.fp)+'</td><td>'+km(nieuw.fp)+'</td></tr><tr><td>Afgescheiden fietspad langs grote weg</td><td>'+km(orig.lg)+'</td><td>'+km(nieuw.lg)+'</td></tr><tr><td>Op grote weg zelf</td><td>'+km(orig.gw)+'</td><td>'+km(nieuw.gw)+'</td></tr>'+(nieuw.tv>=1?'<tr><td>Afstappen, te voet</td><td></td><td>'+Math.max(1,Math.round(nieuw.tv))+'&nbsp;m</td></tr>':'');
   const vb=vast||ritKm?0:net.orig.reduce((a,e)=>a+(net.E.ban[e>>1]?net.E.len[e>>1]:0),0);
-  toonProfiel();toonWerf();
+  toonProfiel();toonWerf();maakNaam();
   $("thO").textContent=vast||ritKm?"Kortste":route!==basis&&basis?"Met viapunt":"Origineel";
   $("anders").hidden=!ritKm;$("res").hidden=false;$("dl").disabled=false;
   let t="Klaar: "+(vast||ritKm?km(nieuw.L)+" km, "+pc(nieuw.u)+" onverhard.":pc(nieuw.u)+" onverhard in plaats van "+pc(orig.u)+".");
@@ -1849,10 +1866,17 @@ kaart.on("click",e=>{
   if(net.E.geo[i].length)vraagOordeel(b[0],b[1]);
 });
 toonEigen();
-const gpxFile=()=>new File([maakGpx(nieuw.punten,naam+(vast||ritKm?"":" bijgestuurd"))],naam.replace(/[^\p{L}\p{N} ._-]/gu,"")+".gpx",{type:"application/gpx+xml"});
+let gpxNaam="",naamKlaar=Promise.resolve();
+const schoon=n=>n.replace(/[^\p{L}\p{N} ._-]/gu,"").trim();
+function maakNaam(){ // "Mechelen - Tilburg 115 km" of "Mechelen rondrit 52 km"
+  const mij=nieuw,p=nieuw.punten,a=p[0],b=p[p.length-1],lus=afst(...a,...b)<300,k=" "+Math.round(nieuw.L/1000)+" km",toonNaam=n=>{gpxNaam=schoon(n);$("bestand").textContent="Bestandsnaam: "+gpxNaam+".gpx"};
+  toonNaam((ritKm?"Rondrit":naam)+k);
+  naamKlaar=(async()=>{const [x,y]=await Promise.all([dorp(a),lus?"":dorp(b)]);if(nieuw!==mij||!x||!lus&&!y)return;toonNaam(lus||x===y?x+(lus?" rondrit":"")+k:x+" - "+y+k)})().catch(()=>{});
+}
+const gpxFile=()=>new File([maakGpx(nieuw.punten,gpxNaam)],gpxNaam+".gpx",{type:"application/gpx+xml"});
 try{$("deel").hidden=!(navigator.canShare&&navigator.canShare({files:[new File(["x"],"a.gpx",{type:"application/gpx+xml"})]}))}catch(e){}
 $("deel").onclick=async()=>{if(!nieuw||bezig)return;try{await navigator.share({files:[gpxFile()]})}catch(e){if(e.name!=="AbortError")status("Delen lukt niet in deze browser. Download de gpx en open ze met Garmin Connect.",true)}};
-$("dl").onclick=()=>{const n=naam+(vast||ritKm?"":" bijgestuurd"),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([maakGpx(nieuw.punten,n)],{type:"application/gpx+xml"}));a.download=n+".gpx";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$("dl").onclick=async()=>{if(!nieuw)return;await Promise.race([naamKlaar,slaap(4000)]);if(!nieuw)return;const n=gpxNaam,a=document.createElement("a");a.href=URL.createObjectURL(new Blob([maakGpx(nieuw.punten,n)],{type:"application/gpx+xml"}));a.download=n+".gpx";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 </script>
 </body>
 </html>
