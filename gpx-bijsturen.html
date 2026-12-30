@@ -1284,7 +1284,7 @@ async function reken(){
   if(bezig){opnieuw=true;return}
   bezig=true;$("go").disabled=true;$("dl").disabled=true;
   try{do{opnieuw=false;await reken1()}while(opnieuw);$("go").hidden=true}
-  catch(e){status(e.message,true);$("go").hidden=false}
+  catch(e){status(e.message,true);$("go").hidden=false;$("res").hidden=true;lNieuw.clearLayers();nieuw=null}
   bezig=false;$("go").disabled=false;$("dl").disabled=!nieuw;
 }
 async function reken1(){
@@ -1302,6 +1302,9 @@ async function reken1(){
     if(net.M<2)throw Error("Hier vind ik geen wegen in OpenStreetMap.");
     const o=volgOrigineel(net,route);
     if(!o||!o.length)throw Error("Ik kan deze route niet op de kaart volgen. Zit er een veerboot of onderbreking in? Splits de gpx dan op die plek.");
+    const LG=lengte(route),LO=meet(net,o).L,kop=eind(net,o[0]^1),st=eind(net,o[o.length-1]);
+    if(afst(...route[0],net.la[kop],net.lo[kop])>400||afst(...route[route.length-1],net.la[st],net.lo[st])>400||LO<LG*.75)
+      throw Error("Ik kan een deel van je route niet volgen op de kaart, bijvoorbeeld door een veerboot of een ontbrekende weg. "+(cor<2000?"Kies bij Afwijken tot een grotere afstand en probeer opnieuw.":"Splits de gpx op die plek in twee delen."));
     net.orig=o;net.keer=o.filter((e,i)=>i+1<o.length&&o[i+1]===(e^1)).map(e=>eind(net,e));
     status("Bodemkaart ophalen…");const bf=await haalBodem(route,cor);
     {const bk=new Bodem(bf||[]),E=net.E,mon=[];
