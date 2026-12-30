@@ -774,6 +774,7 @@ body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
 <p class="klein" id="tip">Wil je een stuk vermijden, of ken je het? Tik erop op de kaart. De app onthoudt je keuze op dit toestel. Tik op het bolletje om ze te wissen.</p>
 <button class="licht" id="twijfel">Toon twijfelstuk</button>
 <button id="dl">Download nieuwe gpx</button>
+<button class="licht" id="deel" hidden>Deel met Garmin Connect of andere app</button>
 </div>
 <p class="klein bron">Mul zand en modder zijn een inschatting op basis van OpenStreetMap en de bodemkaarten van Vlaanderen (Databank Ondergrond Vlaanderen), Nederland (BRO, PDOK) en Duitsland (Datenquelle: BÜK200, (c) BGR, Hannover, 2018). Hoogtes: Terrain Tiles (Mapzen, AWS). Controleer ook of een pad open is. Je gpx blijft op je toestel; alleen de streek waar je rijdt, wordt bij de kaartdiensten opgevraagd. Kaart: VersaTiles.</p>
 </section>
@@ -1660,6 +1661,9 @@ kaart.on("click",e=>{
   if(net.E.geo[i].length)vraagOordeel(b[0],b[1]);
 });
 toonEigen();
+const gpxFile=()=>new File([maakGpx(nieuw.punten,naam+(vast||ritKm?"":" bijgestuurd"))],naam.replace(/[^\p{L}\p{N} ._-]/gu,"")+".gpx",{type:"application/gpx+xml"});
+try{$("deel").hidden=!(navigator.canShare&&navigator.canShare({files:[new File(["x"],"a.gpx",{type:"application/gpx+xml"})]}))}catch(e){}
+$("deel").onclick=async()=>{if(!nieuw||bezig)return;try{await navigator.share({files:[gpxFile()]})}catch(e){if(e.name!=="AbortError")status("Delen lukt niet in deze browser. Download de gpx en open ze met Garmin Connect.",true)}};
 $("dl").onclick=()=>{const n=naam+" bijgestuurd",a=document.createElement("a");a.href=URL.createObjectURL(new Blob([maakGpx(nieuw.punten,n)],{type:"application/gpx+xml"}));a.download=n+".gpx";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 </script>
 </body>
