@@ -1886,10 +1886,10 @@ function poortenLaat(net,po){ // stukken die moeten blijven komen als verplichte
   const wanneer=po.map((g,j)=>{if(j===0)return -1;if(j===po.length-1)return Infinity;
     const z=new Set(g.map(n=>sl(net.la[n],net.lo[n])));for(let i=i0;i<ps.length;i++)if(z.has(ps[i])){i0=i;return d0=Math.max(d0,lang[i])}
     if(g.length===1&&net.via.has(g[0])){let m=1e9,k=i0;for(let i=i0;i<p.length;i++){const e=afst(...p[i],net.la[g[0]],net.lo[g[0]]);if(e<m){m=e;k=i}}return d0=Math.max(d0,lang[k])}
-    return d0});
+    return NaN}); // hier kwam de gekozen route niet langs: dat controlepunt vervalt
   const vast=[];for(const z of laatBasis.st){const {i,m}=dichtsteWeg(net,...z.m);if(m>15||!E.laat[i])continue;const a=E.a[i],b=E.b[i],heen=afst(...z.v,net.la[a],net.lo[a])<=afst(...z.v,net.la[b],net.lo[b]);vast.push({d:z.d,n:heen?[a,b]:[b,a]})}
   if(!vast.length)return null;
-  const uit=[];let v=0;po.forEach((g,j)=>{while(v<vast.length&&vast[v].d+.5<wanneer[j]){for(const n of vast[v].n){const l=uit[uit.length-1];if(!(l&&l.length===1&&l[0]===n))uit.push([n])}v++}uit.push(g)});
+  const uit=[];let v=0;po.forEach((g,j)=>{if(wanneer[j]!==wanneer[j])return;while(v<vast.length&&vast[v].d+.5<wanneer[j]){for(const n of vast[v].n){const l=uit[uit.length-1];if(!(l&&l.length===1&&l[0]===n))uit.push([n])}v++}uit.push(g)});
   return uit;
 }
 function poortenVoor(net,stap,r){
