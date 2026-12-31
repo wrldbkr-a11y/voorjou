@@ -725,7 +725,7 @@ path.leaflet-interactive:focus{outline:none}
 #kijk .kop button{width:52px;flex:none;font-size:1.3rem;line-height:1}
 #kijk .oord,#stip .oord{display:flex;gap:6px;margin-top:8px}
 #kijk .oord button,#stip .oord button{font-size:.9rem}
-#kijk #kKlaar{margin-top:8px}
+#kijk #kKlaar{margin-top:8px}.duo{display:flex;gap:8px}.duo button{padding:12px 6px}.zoek{display:flex;gap:6px;margin-top:8px}.zoek input{flex:1;min-width:0;font:inherit;padding:9px;border:1px solid #9fb096;border-radius:8px}#stip .zoek button{width:auto;padding:9px 14px}#zLijst button{margin-top:6px;text-align:left;font-weight:400;padding:8px 10px;min-height:40px}#garmin{border:1px solid var(--acc);border-radius:9px;padding:10px 12px;margin-top:12px;background:#fff}#garmin ol{margin:6px 0 0;padding-left:22px}#garmin li{margin-top:4px}
 [hidden]{display:none!important}
 @media(max-width:760px){body{flex-direction:column;height:auto}#kaart{order:-1;flex:none;height:46vh;width:100%;position:sticky;top:0;z-index:7;border-bottom:2px solid var(--line)}#paneel{width:100%;border:0;overflow:visible;background:var(--bg)}
 #kijk,#stip{left:8px;right:8px;bottom:calc(24px + env(safe-area-inset-bottom))}
@@ -739,9 +739,10 @@ body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
 <h1>Bikeroute</h1>
 <noscript><p class="alarm"><b>Dit is enkel een voorvertoning.</b> Open het bestand in Chrome, Edge, Firefox of Safari.</p></noscript>
 <p class="alarm" id="alarm" role="alert" hidden></p>
-<label class="drop" id="drop"><input type="file" id="file"><b id="naam">Kies een gpx-bestand</b><br><span class="klein" id="naam2">of sleep het hierheen</span></label>
+<label class="drop" id="drop"><input type="file" id="file"><b id="naam">Open een gpx-bestand</b><br><span class="klein" id="naam2">van je toestel</span></label>
 
-<button class="licht" id="teken">Of stippel zelf een route of rondrit uit</button>
+<div class="oord duo"><button class="licht" id="teken">Teken een nieuwe route</button><button class="licht" id="rond">Maak een rondrit</button></div>
+<div class="oord duo"><button class="licht" id="pas" hidden>Pas je punten aan</button><button class="licht" id="leeg" hidden>Maak de kaart leeg</button></div>
 
 <fieldset><legend>Ik wil rijden op</legend>
 <div class="seg">
@@ -786,7 +787,8 @@ body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
 <button class="licht" id="anders" hidden>Maak een andere rondrit</button>
 <button id="dl">Download nieuwe gpx</button>
 <p class="klein" id="bestand" style="margin:6px 0 0"></p>
-<button class="licht" id="deel" hidden>Deel met Garmin Connect of andere app</button>
+<button class="licht" id="deel">Zet op mijn Garmin</button>
+<div id="garmin" hidden aria-live="polite"></div>
 </div>
 <div class="oord" id="mijn" hidden><button class="licht" id="mToon" aria-pressed="false"></button><button class="licht" id="mWis" hidden>Wis ze allemaal</button></div>
 <p class="klein bron">Mul zand en modder zijn een inschatting op basis van OpenStreetMap en de bodemkaarten van Vlaanderen (Databank Ondergrond Vlaanderen), Nederland (BRO, PDOK) en Duitsland (Datenquelle: BÜK200, (c) BGR, Hannover, 2018). Wegenwerken: GIPOD (Digitaal Vlaanderen, Athumi). Hoogtes: Terrain Tiles (Mapzen, AWS). Controleer ook of een pad open is. Je gpx blijft op je toestel; alleen de streek waar je rijdt, wordt bij de kaartdiensten opgevraagd. Kaart: VersaTiles.</p>
@@ -794,8 +796,10 @@ body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
 <div id="kaart"></div>
 <section id="stip" class="balk" aria-label="Route uitstippelen" hidden>
 <div aria-live="polite"><b id="sTxt"></b><br><span class="klein" id="sSub"></span></div>
+<form class="zoek" id="zoek"><input id="zTxt" type="search" enterkeyhint="search" autocomplete="off" placeholder="Zoek een plaats of straat" aria-label="Zoek een plaats of straat"><button class="licht">Zoek</button></form>
+<div id="zLijst" aria-live="polite"></div>
 <div id="sRit" class="rit" hidden><label>Rondrit van <input type="number" id="rKm" inputmode="numeric" min="5" max="200" value="50"> km</label><select id="rRi" aria-label="Richting"><option value="">Richting maakt niet uit</option><option value="0">Naar het noorden</option><option value="90">Naar het oosten</option><option value="180">Naar het zuiden</option><option value="270">Naar het westen</option></select><button id="rMaak">Maak rondrit</button></div>
-<div class="oord"><button class="licht" id="sWeg">Laatste punt weg</button><button class="licht" id="sRond">Terug naar start</button></div>
+<div class="oord" id="sRij"><button class="licht" id="sWeg">Laatste punt weg</button><button class="licht" id="sRond">Terug naar start</button></div>
 <div class="oord"><button class="licht" id="sStop">Annuleer</button><button id="sMaak">Maak route</button></div>
 </section>
 <section id="kijk" aria-label="Twijfelstukken" hidden>
@@ -1508,21 +1512,21 @@ async function laad(f){
     const p=leesGpx(await f.text()),L0=lengte(p);
     if(L0>250000)throw Error("Deze route is langer dan 250 km. Splits ze eerst in dagetappes.");
     if(L0<1000)throw Error("Deze route is korter dan 1 km.");
-    route=p;vast=null;ritKm=0;wisVia();zetCap("1.1");stip=[];lStip.clearLayers();$("teken").textContent="Of stippel zelf een route of rondrit uit";naam=f.name.replace(/\.[^.]+$/,"");net=null;netKey="";reeksKey="";nieuw=null;
+    route=p;vast=null;ritKm=0;wisVia();zetCap("1.1");stip=[];lStip.clearLayers();naam=f.name.replace(/\.[^.]+$/,"");net=null;netKey="";reeksKey="";nieuw=null;
     $("naam").textContent=f.name;$("naam2").textContent=km(L0)+" km. Tik voor een ander bestand.";
     lOud.clearLayers();lNieuw.clearLayers();$("res").hidden=true;$("werf").hidden=true;lProf.clearLayers();lWerk.clearLayers();
     L.polyline(p,{color:"#222",weight:4,opacity:.75}).addTo(lOud);
     kaart.fitBounds(L.latLngBounds(p),{padding:[20,20]});
-    $("go").disabled=false;$("go").hidden=false;status("");
+    $("go").disabled=false;$("go").hidden=false;status("");knoppen();
   }catch(e){status(e.message,true)}
 }
 async function reken(){
   if(!route)return;
   if(bezig){opnieuw=true;return}
-  bezig=true;$("go").disabled=true;$("dl").disabled=true;
+  bezig=true;$("garmin").hidden=true;$("go").disabled=true;$("dl").disabled=true;$("leeg").disabled=true;
   try{do{opnieuw=false;await reken1()}while(opnieuw);$("go").hidden=true}
   catch(e){console.error(e);status(e.message,true);$("go").hidden=false;$("res").hidden=true;$("werf").hidden=true;lNieuw.clearLayers();nieuw=null}
-  bezig=false;$("go").disabled=false;$("dl").disabled=!nieuw;
+  bezig=false;$("go").disabled=false;$("dl").disabled=!nieuw;$("leeg").disabled=false;
 }
 async function reken1(){
   const vk=JSON.stringify(via)+$("cor").value;
@@ -1798,25 +1802,45 @@ function toonStip(){
         toonStip();if(!tekent){if(stip.length>1)houd=true,maakEigen(()=>legRoute(stip.map(z=>z.slice())),"Eigen route");else startTeken()}};
       d.append(b);L.popup({minWidth:150}).setLatLng(q).setContent(d).openOn(kaart)});
     m.on("dragend",()=>{const z=m.getLatLng(),rond=i===0&&n>2&&stip[n-1][0]===q[0]&&stip[n-1][1]===q[1];stip[i]=[z.lat,z.lng];if(rond)stip[n-1]=[z.lat,z.lng];toonStip()})});
-  $("sTxt").textContent=n?n===1?"Tik op het volgende punt, of kies een rondrit.":"Tik verder, of maak je route.":"Tik op de kaart waar je vertrekt.";
-  $("sSub").textContent=L0>STIPMAX?"Te lang: hoogstens "+STIPMAX/1000+" km in rechte lijn.":n>1?n+" punten, "+km(L0)+" km in rechte lijn. Sleep een punt om het te verplaatsen, of tik erop om het te wissen. Tik op de lijn voor een viapunt.":"De app zoekt zelf rustige wegen tussen je punten.";
-  $("sRit").hidden=n!==1;
+  const ritje=soort==="rit";$("sTxt").textContent=ritje?n?"Hoe ver wil je rijden?":"Waar vertrek je?":n?n===1?"Waar rijd je naartoe?":"Klaar? Kies Maak route.":"Waar vertrek je?";
+  $("sSub").textContent=L0>STIPMAX?"Te lang: hoogstens "+STIPMAX/1000+" km in rechte lijn.":n>1?n+" punten, "+km(L0)+" km in rechte lijn. Sleep een punt om het te verplaatsen, of tik erop om het te wissen. Tik op de lijn voor een viapunt.":n&&ritje?"Klopt je vertrekpunt niet? Tik ergens anders of sleep het.":n?"Tik op de kaart of zoek een plaats. Voeg zoveel punten toe als je wilt.":"Tik op de kaart of zoek een plaats.";
+  $("sRit").hidden=!ritje||n<1;$("sRij").hidden=ritje||!n;$("sMaak").hidden=ritje;
   $("sWeg").disabled=!n;$("sMaak").disabled=n<2||L0<1000||L0>STIPMAX;$("sRond").disabled=n<3||stip[0][0]===stip[n-1][0]&&stip[0][1]===stip[n-1][1];
 }
 let stipOud=[];
-function startTeken(){if(bezig)return;stipOud=stip.map(q=>q.slice());tekent=true;terugY=scrollY;document.body.classList.add("kijkt");$("stip").hidden=false;kaart.closePopup();lNieuw.clearLayers();lOud.clearLayers();lProf.clearLayers();lWerk.clearLayers();kaart.invalidateSize({animate:false});toonStip()}
+function startTeken(){if(bezig)return;stipOud=stip.map(q=>q.slice());tekent=true;terugY=scrollY;document.body.classList.add("kijkt");$("stip").hidden=false;$("zLijst").textContent="";$("zTxt").value="";kaart.closePopup();lNieuw.clearLayers();lOud.clearLayers();lProf.clearLayers();lWerk.clearLayers();kaart.invalidateSize({animate:false});toonStip()}
 function stopTeken(){tekent=false;document.body.classList.remove("kijkt");$("stip").hidden=true;kaart.invalidateSize({animate:false});scrollTo(0,terugY)}
-$("teken").onclick=startTeken;
+let soort="route";
+function knoppen(){$("pas").hidden=!(stip.length>1&&!ritKm&&(vast||!route));$("leeg").hidden=!route&&!stip.length;$("garmin").hidden=true}
+$("pas").onclick=()=>{soort="route";startTeken()};
+const begin=(s,p)=>{if(bezig)return;soort=s;startTeken();stip=p?[p]:[];toonStip();zichtbaar()};
+$("teken").onclick=()=>begin("route");$("rond").onclick=()=>begin("rit");
+$("leeg").onclick=()=>{ // alles weg, de kaart blijft op dezelfde plek staan
+  if(bezig)return;kaart.closePopup();route=nieuw=net=orig=reeks=vast=rit=null;ritKm=0;netKey=reeksKey="";stip=[];twijfels=[];wisVia();
+  for(const l of [lOud,lNieuw,lProf,lWerk,lStip,lStuk])l.clearLayers();for(const k of ["res","werf"])$(k).hidden=true;
+  $("file").value="";$("naam").textContent="Open een gpx-bestand";$("naam2").textContent="van je toestel";$("bodem").textContent="";$("go").hidden=false;$("go").disabled=true;status("De kaart is leeg.");knoppen();scrollTo(0,0)};
+/* plaats zoeken: kies een resultaat en het wordt meteen een punt */
+$("zoek").onsubmit=async e=>{
+  e.preventDefault();const q=$("zTxt").value.trim();if(!q)return;const l=$("zLijst"),c=kaart.getCenter();l.textContent="Zoeken…";$("zTxt").blur();let u=null;
+  const pak=async(url,f)=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),6000);try{const r=await fetch(url,{signal:ac.signal});if(!r.ok)return null;return f(await r.json())}catch(e){return null}finally{clearTimeout(t)}};
+  u=await pak("https://photon.komoot.io/api/?limit=4&q="+encodeURIComponent(q)+(kaart.getZoom()>9?"&lat="+c.lat.toFixed(2)+"&lon="+c.lng.toFixed(2):"&lat=51.2&lon=4.8"),j=>j.features.map(f=>{const p=f.properties;return {t:[...new Set([p.name||[p.street,p.housenumber].filter(Boolean).join(" "),p.name&&p.street,p.city,p.state,p.country].filter(Boolean))].join(", "),q:[f.geometry.coordinates[1],f.geometry.coordinates[0]]}}));
+  if(!u||!u.length)u=await pak("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=4&accept-language=nl&q="+encodeURIComponent(q),j=>j.map(f=>({t:f.display_name,q:[+f.lat,+f.lon]})))||u;
+  l.textContent=u?u.length?"":"Niets gevonden. Probeer een andere naam.":"Zoeken lukt nu niet. Zoom in en tik op de kaart.";
+  for(const x of u||[]){const b=document.createElement("button");b.type="button";b.className="licht";b.textContent=x.t;b.onclick=()=>{l.textContent="";$("zTxt").value="";zetPunt(x.q);kaart.setView(x.q,soort==="route"&&stip.length>1?kaart.getZoom():14);if(soort==="route"&&stip.length>1)kaart.fitBounds(L.latLngBounds(stip),{paddingTopLeft:[50,50],maxZoom:14,paddingBottomRight:[50,innerWidth<=760?$("stip").offsetHeight+40:50]});else zichtbaar()};l.append(b)}
+};
+function zetPunt(q){if(soort==="rit")stip=[q];else stip.push(q);toonStip();zichtbaar()}
+function zichtbaar(){ // het laatste punt niet achter het paneel laten zitten
+  if(!stip.length||innerHeight<=480)return;const y=kaart.latLngToContainerPoint(stip[stip.length-1]).y,g=kaart.getSize().y-$("stip").offsetHeight-60;if(y>g&&innerWidth<=760)kaart.panBy([0,y-Math.max(60,g/2)],{animate:false})}
 $("sWeg").onclick=()=>{stip.pop();toonStip()};
 $("sRond").onclick=()=>{stip.push(stip[0].slice());toonStip()};
-$("sStop").onclick=()=>{stopTeken();if(vast){stip=stipOud;toonStip()}else{stip=[];lStip.clearLayers()}
+$("sStop").onclick=()=>{stopTeken();if(vast){stip=stipOud;toonStip()}else{stip=[];lStip.clearLayers()}knoppen();
   if(net&&net.werk)toonWerken();if(route)L.polyline(route,{color:"#222",weight:4,opacity:.75}).addTo(lOud);if(nieuw&&net)herreken()};
 async function maakEigen(f,zegNaam){
-  if(bezig)return;stopTeken();toonStip();bezig=true;$("go").disabled=true;$("teken").disabled=true;$("res").hidden=true;$("werf").hidden=true;nieuw=null;lOud.clearLayers();lNieuw.clearLayers();lProf.clearLayers();net=null;netKey="";reeksKey="";ritKm=0;wisVia();let goed=false;
+  if(bezig)return;stopTeken();toonStip();bezig=true;$("go").disabled=true;for(const k of ["teken","rond","pas","leeg"])$(k).disabled=true;$("res").hidden=true;$("werf").hidden=true;nieuw=null;lOud.clearLayers();lNieuw.clearLayers();lProf.clearLayers();net=null;netKey="";reeksKey="";ritKm=0;wisVia();let goed=false;
   try{route=await f();goed=true}catch(e){status(e.message,true)}
-  bezig=false;$("teken").disabled=false;$("go").disabled=!goed;
-  if(!goed){route=null;vast=null;ritKm=0;$("naam").textContent="Kies een gpx-bestand";$("naam2").textContent="of sleep het hierheen";$("teken").textContent=stip.length>1?"Pas je punten aan":"Of stippel zelf een route of rondrit uit";return}
-  if(vast)zetCap("1.2");naam=zegNaam;$("go").hidden=false;$("naam").textContent=naam;$("naam2").textContent="Tik om een gpx-bestand te kiezen.";$("teken").textContent=ritKm?"Andere rondrit of eigen route":"Pas je punten aan";
+  bezig=false;for(const k of ["teken","rond","pas","leeg"])$(k).disabled=false;$("go").disabled=!goed;
+  if(!goed){route=null;vast=null;ritKm=0;$("naam").textContent="Open een gpx-bestand";$("naam2").textContent="van je toestel";knoppen();return}
+  if(vast)zetCap("1.2");naam=zegNaam;$("go").hidden=false;$("naam").textContent=naam;$("naam2").textContent="Tik om een gpx-bestand te openen.";knoppen();
   L.polyline(route,{color:"#222",weight:4,opacity:.75}).addTo(lOud);kaart.fitBounds(L.latLngBounds(route),{padding:[20,20]});await reken();
 }
 $("sMaak").onclick=()=>maakEigen(()=>legRoute(stip.map(q=>q.slice())),"Eigen route");
@@ -1912,7 +1936,10 @@ function poortenVoor(net,stap,r){
   const uit=[];for(const l of vast){const p=maakPoorten(net,l,stap,r);uit.push(...(uit.length?p.slice(1):p))}return uit;
 }
 kaart.on("click",e=>{
-  if(tekent){stip.push([e.latlng.lat,e.latlng.lng]);toonStip();return}
+  if(tekent){zetPunt([e.latlng.lat,e.latlng.lng]);return}
+  if(!route&&!bezig){const q=[e.latlng.lat,e.latlng.lng],d=document.createElement("div");d.className="oordeel";d.innerHTML="<b>Vertrek je hier?</b>";
+    for(const [t,s] of [["Teken een route","route"],["Maak een rondrit","rit"]]){const b=document.createElement("button");b.textContent=t;b.onclick=()=>begin(s,q);d.append(b)}
+    L.popup({minWidth:180}).setLatLng(q).setContent(d).openOn(kaart);return}
   if(!net||!nieuw||bezig)return;
   const {i,m}=dichtsteWeg(net,e.latlng.lat,e.latlng.lng),grens=25*40075016*Math.cos(e.latlng.lat*D2)/(256*2**kaart.getZoom());
   if(m>grens){const d=document.createElement("div");d.className="oordeel";const b=document.createElement("button"),q=[e.latlng.lat,e.latlng.lng];b.textContent="Rijd hier langs";b.onclick=()=>{kaart.closePopup();naarVia(q)};d.append(b);L.popup({minWidth:170}).setLatLng(q).setContent(d).openOn(kaart);return}
@@ -1930,9 +1957,16 @@ function maakNaam(){ // "Mechelen - Tilburg 115 km" of "Mechelen rondrit 52 km"
   naamKlaar=(async()=>{const [x,y]=await Promise.all([dorp(a),lus?"":dorp(b)]);if(nieuw!==mij||!x||!lus&&!y)return;toonNaam(lus||x===y?x+(lus?" rondrit":"")+k:x+" - "+y+k)})().catch(()=>{});
 }
 const gpxFile=()=>new File([maakGpx(nieuw.punten,gpxNaam)],gpxNaam+".gpx",{type:"application/gpx+xml"});
-try{$("deel").hidden=!(navigator.canShare&&navigator.canShare({files:[new File(["x"],"a.gpx",{type:"application/gpx+xml"})]}))}catch(e){}
-$("deel").onclick=async()=>{if(!nieuw||bezig)return;try{await navigator.share({files:[gpxFile()]})}catch(e){if(e.name!=="AbortError")status("Delen lukt niet in deze browser. Download de gpx en open ze met Garmin Connect.",true)}};
-$("dl").onclick=async()=>{if(!nieuw)return;await Promise.race([naamKlaar,slaap(4000)]);if(!nieuw)return;const n=gpxNaam,a=document.createElement("a");a.href=URL.createObjectURL(new Blob([maakGpx(nieuw.punten,n)],{type:"application/gpx+xml"}));a.download=n+".gpx";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+/* Chrome laat een pagina geen gpx delen, ook al zegt canShare van wel. Enkel Safari op iPhone en iPad kan het. Elders: downloaden en uitleggen. */
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||/Mac/.test(navigator.platform||"")&&navigator.maxTouchPoints>1,ANDROID=/Android/.test(navigator.userAgent);
+function download(){const n=gpxNaam,a=document.createElement("a");a.href=URL.createObjectURL(new Blob([maakGpx(nieuw.punten,n)],{type:"application/gpx+xml"}));a.download=n+".gpx";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+$("deel").onclick=async()=>{
+  if(!nieuw||bezig)return;
+  if(IOS&&navigator.canShare)try{const f=gpxFile();if(navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==="AbortError")return}
+  await Promise.race([naamKlaar,slaap(4000)]);if(!nieuw)return;download();const b=xml(gpxNaam)+".gpx";
+  $("garmin").innerHTML="<b>"+b+" is gedownload.</b><ol>"+(ANDROID?"<li>Tik op de melding van de download, of zoek het bestand in de app Bestanden bij Downloads.</li><li>Kies <b>Garmin Connect</b> om het te openen. Vraagt je telefoon niets, houd het bestand dan ingedrukt en kies Delen of Openen met.</li><li>Kies fietsen als type en bewaar de koers.</li><li>Tik in de koers op <b>Verzenden naar apparaat</b> en kies je Edge.</li>":IOS?"<li>Open de app Bestanden en ga naar Downloads.</li><li>Houd het bestand ingedrukt, kies Deel en dan <b>Garmin Connect</b>.</li><li>Bewaar de koers en stuur ze naar je Edge.</li>":"<li>Open <a href='https://connect.garmin.com/modern/courses' target='_blank' rel='noopener'>Garmin Connect, Koersen</a> en kies Importeren.</li><li>Kies het bestand, kies fietsen en bewaar.</li><li>Stuur de koers naar je Edge.</li><li>Of met een kabel: zet het bestand op je Edge in de map Garmin, NewFiles.</li>")+"</ol>";
+  $("garmin").hidden=false;$("garmin").scrollIntoView({block:"nearest"})};
+$("dl").onclick=async()=>{if(!nieuw)return;await Promise.race([naamKlaar,slaap(4000)]);if(nieuw)download()};
 </script>
 </body>
 </html>
