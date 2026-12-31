@@ -1688,8 +1688,7 @@ function toon(m,doel,max){
   {const af=afst(...route[0],...nieuw.punten[0]);if(af>100)t+=" Je route begint "+Math.round(af/10)*10+" m verder, op de dichtste weg waar je mag fietsen."}
   if(vb>=100)t+=" Je originele route ging "+(vb<1000?Math.round(vb/10)*10+" m":km(vb)+" km")+" over wegen waar je volgens de kaart niet mag fietsen. De nieuwe niet.";
   for(const q of via){let m=1e9;for(const z of verdicht(nieuw.punten,20))m=Math.min(m,afst(...q,...z));if(m>150)t+=" Vlak bij een viapunt ligt geen weg waar je mag fietsen: de route komt er tot op "+(m<1000?Math.round(m/10)*10+" m.":km(m)+" km.")}
-  if(nieuw.db>300&&(net.E.laatN||via.length))t+=" Je rijdt "+km(nieuw.db)+" km heen en terug, omdat je langs een gekozen stuk of viapunt wilt.";
-  if(lusExtra&&nieuw.L>lusExtra*1.002)t+=" Iets langer dan je grens, om niet heen en terug over dezelfde weg te rijden.";
+  if(lusExtra&&nieuw.db<300&&nieuw.L>lusExtra*1.002)t+=" Iets langer dan je grens, om niet heen en terug over dezelfde weg te rijden.";
   if(nieuw.db>=150)t+=" Er zit nog "+(nieuw.db<1000?Math.round(nieuw.db/10)*10+" m":km(nieuw.db)+" km")+" heen en terug in: daar vond ik geen andere weg.";
   if(nieuw.L>max*1.002)t+=" Let op: korter dan dit lukt niet.";
   if(nieuw.v)t+=" Eén of meer stukken die je wilt vermijden, zitten er nog in: er is geen weg omheen. Laat meer afwijking of een langere route toe.";
