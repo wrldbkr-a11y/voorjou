@@ -781,13 +781,14 @@ body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
 <div id="res" hidden>
 <table><thead><tr><th>Ondergrond</th><th id="thO">Origineel</th><th>Nieuw</th></tr></thead><tbody id="tb"></tbody></table>
 <div id="prof" hidden><svg id="pSvg" viewBox="0 0 340 120" role="img" aria-label="Hoogteprofiel van de nieuwe en de originele route"></svg><p class="klein" id="pTxt" aria-live="polite"></p></div>
-<p class="klein" id="tip">Wil je ergens langs rijden, een stuk vermijden, of ken je het? Tik erop op de kaart. De app onthoudt je keuze op dit toestel. Tik op het bolletje om ze te wissen.</p>
+<p class="klein" id="tip">Wil je ergens langs rijden, een stuk vermijden, of ken je het? Tik erop op de kaart. De app onthoudt je keuze op dit toestel. Tik opnieuw op dat stuk om ze te wissen.</p>
 <button class="licht" id="twijfel">Toon twijfelstuk</button>
 <button class="licht" id="anders" hidden>Maak een andere rondrit</button>
 <button id="dl">Download nieuwe gpx</button>
 <p class="klein" id="bestand" style="margin:6px 0 0"></p>
 <button class="licht" id="deel" hidden>Deel met Garmin Connect of andere app</button>
 </div>
+<div class="oord" id="mijn" hidden><button class="licht" id="mToon" aria-pressed="false"></button><button class="licht" id="mWis" hidden>Wis ze allemaal</button></div>
 <p class="klein bron">Mul zand en modder zijn een inschatting op basis van OpenStreetMap en de bodemkaarten van Vlaanderen (Databank Ondergrond Vlaanderen), Nederland (BRO, PDOK) en Duitsland (Datenquelle: BÜK200, (c) BGR, Hannover, 2018). Wegenwerken: GIPOD (Digitaal Vlaanderen, Athumi). Hoogtes: Terrain Tiles (Mapzen, AWS). Controleer ook of een pad open is. Je gpx blijft op je toestel; alleen de streek waar je rijdt, wordt bij de kaartdiensten opgevraagd. Kaart: VersaTiles.</p>
 </section>
 <div id="kaart"></div>
@@ -799,7 +800,8 @@ body.kijkt #kaart{position:fixed;inset:0;height:100dvh;z-index:1100}}
 </section>
 <section id="kijk" aria-label="Twijfelstukken" hidden>
 <div class="kop"><button class="licht" id="kVorig" aria-label="Vorig stuk">‹</button><div aria-live="polite"><b id="kWat"></b><br><span class="klein" id="kNr"></span></div><button class="licht" id="kVolg" aria-label="Volgend stuk">›</button></div>
-<div class="oord"><button data-v="vermijd">Vermijd dit stuk</button><button class="licht" data-v="goed">Is goed te doen</button></div>
+<div class="oord"><button data-v="laat">Laat in de route</button><button class="licht" data-v="vermijd">Vermijd dit stuk</button></div>
+<div class="oord"><button class="licht" data-v="goed">Goed te doen, onthoud dit</button></div>
 <button class="licht" id="kKlaar">Terug naar overzicht</button>
 </section>
 <script>/* @preserve
@@ -1088,7 +1090,7 @@ const dubbel=(net,pad)=>{const z=new Set();let d=0;for(const e of pad){const w=e
 const teLang=(net,pad)=>langsReeksen(net,pad).filter(q=>q.L>LANGMAX&&!(net.E.oke&&q.w.every(w=>net.E.oke[w])));
 const voet=(E,i)=>E.stap[i]?E.len[i]*(E.stap[i]===2?8:25)+60:Infinity;
 const mag=(net,pad)=>pad.every(e=>!dicht(net,e)||net.E.stap[e>>1])&&stappen(net,pad).every(q=>q.tel<=STAPMAX); // nooit verboden, hoogstens kort te voet
-function meet(net,pad){let in_=0;if(net.E.hf)for(const e of pad)in_+=(e&1?net.E.hb:net.E.hf)[e>>1];const k=[0,0,0,0,0,0];for(const e of pad)k[net.E.kl[e>>1]]+=net.E.len[e>>1];const L=k.reduce((a,b)=>a+b,0);let v=0;if(net.E.mijd)for(const e of pad)if(net.E.mijd[e>>1])v+=net.E.len[e>>1];let fp=0,gw=0,lg=0;for(const e of pad){const z=net.E.soort[e>>1],l=net.E.len[e>>1];if(z===1)fp+=l;else if(z===2)gw+=l;else if(z===3)lg+=l}return {k,L,v,fp,gw,lg,in_,tw:net.E.toe?pad.reduce((a,e)=>a+(net.E.toe[e>>1]?net.E.len[e>>1]:0),0):0,tv:pad.reduce((a,e)=>a+(dicht(net,e)?net.E.len[e>>1]:0),0),db:dubbel(net,pad),tl:teLang(net,pad).reduce((a,q)=>a+q.L-LANGMAX,0),u:L?1-k[0]/L:0}}
+function meet(net,pad){let in_=0;if(net.E.hf)for(const e of pad)in_+=(e&1?net.E.hb:net.E.hf)[e>>1];const k=[0,0,0,0,0,0];for(const e of pad)k[net.E.kl[e>>1]]+=net.E.len[e>>1];const L=k.reduce((a,b)=>a+b,0);let v=0;if(net.E.mijd)for(const e of pad)if(net.E.mijd[e>>1])v+=net.E.len[e>>1];let fp=0,gw=0,lg=0;for(const e of pad){const z=net.E.soort[e>>1],l=net.E.len[e>>1];if(z===1)fp+=l;else if(z===2)gw+=l;else if(z===3)lg+=l}let er=0;if(net.E.laatN){const z=new Set();for(const e of pad){const w=e>>1;if(net.E.laat[w]&&!z.has(w)){z.add(w);er+=net.E.len[w]}}}return {weg:net.E.laatN?Math.max(0,1-er/net.E.laatN):0,k,L,v,fp,gw,lg,in_,tw:net.E.toe?pad.reduce((a,e)=>a+(net.E.toe[e>>1]?net.E.len[e>>1]:0),0):0,tv:pad.reduce((a,e)=>a+(dicht(net,e)?net.E.len[e>>1]:0),0),db:dubbel(net,pad),tl:teLang(net,pad).reduce((a,q)=>a+q.L-LANGMAX,0),u:L?1-k[0]/L:0}}
 function vorm(net,pad){ // stukken per ondergrond
   const uit=[];for(const e of pad){let g=net.E.geo[e>>1];if(e&1)g=g.slice().reverse();const c=net.E.kl[e>>1],l=uit[uit.length-1];
     if(l&&l.c===c){l.g.push(...g.slice(1));l.L+=net.E.len[e>>1];l.w.push(e>>1)}else uit.push({c,g:g.slice(),L:net.E.len[e>>1],w:[e>>1]})}
@@ -1122,7 +1124,7 @@ function stuur(net,poorten,lam,tr,w,r,extra,dp=1,niet=false){
   const kk=net.E.hf?KLIM[klim()][0]*Math.exp(Math.abs(lam)/2):0;
   const E=net.E,kF=new Float64Array(net.M),kB=new Float64Array(net.M),v=Math.exp(lam),o=Math.exp(-lam);
   const f={droog:[v,o,o*1.7+.3,o*2.2+1,o*3+3,o*8+40],gewoon:[v,o,o*1.3+.1,o*2+.6,o*4+8,o*6+30],nat:[v,o,o*1.6+.3,o*2.6+1.2,o*7+25,o*6+25]}[w];
-  for(let i=0;i<net.M;i++){const c=E.len[i]*(E.oke&&E.oke[i]?Math.min(E.druk[i],1.5):dp===1?E.druk[i]:Math.pow(E.druk[i],dp))*f[E.kl[i]]*(E.dist[i]>25?tr:1)*(E.mijd&&E.mijd[i]?80:1)+4+(E.toe&&E.toe[i]?400+60*E.len[i]:0);kF[i]=(c*(extra?extra[2*i]:1)+(kk?kk*E.hf[i]:0))*(E.vf[i]?Infinity:1);if(E.vf[i]&&!niet)kF[i]=voet(E,i);kB[i]=(c*(extra?extra[2*i+1]:1)+(kk?kk*E.hb[i]:0))*(E.vb[i]?Infinity:1);if(E.vb[i]&&!niet)kB[i]=voet(E,i)}
+  for(let i=0;i<net.M;i++){const c=E.laat&&E.laat[i]?E.len[i]*.3*Math.min(v,o):E.len[i]*(E.oke&&E.oke[i]?Math.min(E.druk[i],1.5):dp===1?E.druk[i]:Math.pow(E.druk[i],dp))*f[E.kl[i]]*(E.dist[i]>25?tr:1)*(E.mijd&&E.mijd[i]?80:1)+4+(E.toe&&E.toe[i]?400+60*E.len[i]:0);kF[i]=(c*(extra?extra[2*i]:1)+(kk?kk*E.hf[i]:0))*(E.vf[i]?Infinity:1);if(E.vf[i]&&!niet)kF[i]=voet(E,i);kB[i]=(c*(extra?extra[2*i+1]:1)+(kk?kk*E.hb[i]:0))*(E.vb[i]?Infinity:1);if(E.vb[i]&&!niet)kB[i]=voet(E,i)}
   const pad=zoek(net,kF,kB,poorten,r*4*Math.max(v,o));
   if(!pad)return null;
   snoei(net,pad,150,net.keer,r*2.5);if(!pad.length)return null;if(!mag(net,pad))return niet?null:stuur(net,poorten,lam,tr,w,r,extra,dp,true);return {pad,lam,tr,dp,...meet(net,pad)};
@@ -1452,6 +1454,7 @@ async function dorp(q){ // stad, stadje of dorp; geen gehucht of wijk. "" als he
 }
 /* ---------- eigen oordelen ---------- */
 const OORDEEL={vermijd:"Vermijden",mul:"Mul zand",modder:"Modder",goed:"Goed te doen"};
+let laatBasis=null,laat=[]; // stukken die in deze route moeten blijven; niet bewaard
 let eigen=[];try{eigen=JSON.parse(localStorage.getItem("gpx-bijsturen-oordelen"))||[]}catch(e){}
 function bewaarEigen(){try{localStorage.setItem("gpx-bijsturen-oordelen",JSON.stringify(eigen));return true}catch(e){return false}}
 function dichtsteWeg(net,la,lo,mag){
@@ -1462,7 +1465,7 @@ function dichtsteWeg(net,la,lo,mag){
 }
 function pasToe(net,w){ // klasse van elk wegstuk voor de toestand van nu
   const E=net.E;for(let i=0;i<net.M;i++)E.kl[i]=schat(E.kb[i],E.na[i],E.bo[i],w);
-  E.mijd=new Uint8Array(net.M);E.oke=new Uint8Array(net.M);
+  E.mijd=new Uint8Array(net.M);E.oke=new Uint8Array(net.M);E.laat=new Uint8Array(net.M);E.laatN=0;
   for(const o of eigen){
     if(o.la<net.doos[0]||o.la>net.doos[2]||o.lo<net.doos[1]||o.lo>net.doos[3])continue;
     const {i,m}=dichtsteWeg(net,o.la,o.lo);if(m>15)continue;
@@ -1471,6 +1474,7 @@ function pasToe(net,w){ // klasse van elk wegstuk voor de toestand van nu
     else if(o.v==="mul")E.kl[i]=KL.Z;
     else E.kl[i]=w==="droog"?KL.S:KL.M;
   }
+  for(const q of laat){const {i,m}=dichtsteWeg(net,q[0],q[1]);if(m<15&&!E.mijd[i]&&!E.laat[i]){E.laat[i]=1;E.laatN+=E.len[i]}}
 }
 
 /* ---------- scherm ---------- */
@@ -1490,7 +1494,7 @@ function zetGrond(i){
 }
 zetGrond(0);
 addEventListener("online",()=>zetGrond(0));
-const lEigen=L.layerGroup().addTo(kaart),lOud=L.layerGroup().addTo(kaart),lNieuw=L.layerGroup().addTo(kaart);
+const lEigen=L.layerGroup(),lOud=L.layerGroup().addTo(kaart),lNieuw=L.layerGroup().addTo(kaart);
 let route=null,naam="route",net=null,netKey="",reeks=null,reeksKey="",orig=null,nieuw=null,twijfels=[],ti=0,bezig=false,opnieuw=false,hg=null;
 const status=(t,f)=>{$("status").textContent=t;$("status").className=f?"fout":""};
 const toestand=()=>document.querySelector("input[name=w]:checked").value;
@@ -1557,10 +1561,10 @@ async function reken1(){
   const r=cor*.6,dag=$("dag").value||vandaag();
   if(net.werkDag!==dag||Date.now()-net.werkT>18e5){
     status("Wegenwerken opzoeken…");const wk=await haalWerken(route,cor,dag);zetWerken(net,wk||[]);net.werkFout=!wk;net.werkDag=dag;net.werkT=Date.now();reeksKey="";toonWerken()}
-  const rk=JSON.stringify(via)+cor+"|"+w+"|"+klim()+"|"+JSON.stringify(eigen);
+  const rk=JSON.stringify(via)+cor+"|"+w+"|"+klim()+"|"+JSON.stringify(eigen)+JSON.stringify(laat);
   if(reeksKey!==rk){
     pasToe(net,w);orig=meet(net,net.orig);
-    const poorten=poortenVoor(net,Math.max(1500,cor*2.5),r);reeks=[];reeks.poorten=poorten;
+    let poorten=poortenVoor(net,Math.max(1500,cor*2.5),r);const pl=poortenLaat(net,Math.max(1500,cor*2.5),r);if(pl&&stuur(net,pl,0,1.6,w,r))poorten=pl;reeks=[];reeks.poorten=poorten;
     for(let l=-1.8;l<=1.81;l+=.3){status("Routes vergelijken ("+Math.round((l+1.8)/3.6*100)+"%)…");await slaap(5);for(const tr of [1,1.6]){const x=stuur(net,poorten,l,tr,w,r);if(x)reeks.push(x)}
       for(const dp of [.6,.3]){await slaap(0);const x=stuur(net,poorten,l,1.6,w,r,null,dp);if(x)reeks.push(x)}}
     if(!via.length&&mag(net,net.orig))reeks.push({pad:net.orig,lam:0,tr:0,dp:0,...meet(net,net.orig)}); // het origineel past altijd binnen de lengte
@@ -1571,7 +1575,7 @@ async function reken1(){
   if(via.length){let k=1e12;for(const x of reeks)k=Math.min(k,x.L);max=Math.max(max,k*(ritKm?1+RITMARGE:cap))} // een viapunt mag de rit langer maken
   const ok=()=>{const a=reeks.filter(x=>x.L<=max);return a.length?a:[reeks.reduce((a,b)=>b.L<a.L?b:a)]};
   const last=x=>(9*x.k[5]+(w==="nat"?3:1.5)*x.k[4]+.25*x.k[3])/x.L; // mul zand, modder en zachte stukken wegen altijd mee
-  const score=x=>last(x)+(x.tw?3+5*x.tw/x.L:0)+3*x.tv/x.L-.25*x.fp/x.L+(ritKm?Math.max(0,Math.abs(x.L/ritKm/1000-1)-RITMARGE)*12:0)+(ritKm?0:12*x.db/x.L)+(ritKm?12*x.db/x.L+Math.max(0,x.gw/x.L-RITGROOT)*25:0)+(3*x.gw+.1*x.lg+1.2*x.tl+KLIM[klim()][1]*x.in_)/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-1.5*x.u:m==="P"?2.2*x.u:Math.abs(x.u-doel)*5);
+  const score=x=>last(x)+(x.weg>.01?4+20*x.weg:0)+(x.tw?3+5*x.tw/x.L:0)+3*x.tv/x.L-.25*x.fp/x.L+(ritKm?Math.max(0,Math.abs(x.L/ritKm/1000-1)-RITMARGE)*12:0)+(ritKm?0:12*x.db/x.L)+(ritKm?12*x.db/x.L+Math.max(0,x.gw/x.L-RITGROOT)*25:0)+(3*x.gw+.1*x.lg+1.2*x.tl+KLIM[klim()][1]*x.in_)/x.L+(x.v?5+x.v/x.L:0)+(m==="U"?-1.5*x.u:m==="P"?2.2*x.u:Math.abs(x.u-doel)*5);
   const kies=()=>ok().reduce((a,b)=>{const d=score(b)-score(a);return d<-.005||Math.abs(d)<=.005&&b.L<a.L?b:a});
   // per ondergrond de rustigste route die net binnen de lengte past, zodat elke keuze echte kandidaten heeft
   if(reeks.fijn!==max){status("Rustige wegen binnen de lengte zoeken…");
@@ -1661,8 +1665,8 @@ function toon(m,doel,max){
   const druk=[];let vorig=-9;nieuw.pad.forEach((e,i)=>{const w=e>>1;if(net.E.soort[w]!==2||net.E.oke[w])return;let g=net.E.geo[w];if(e&1)g=g.slice().reverse();
     const l=druk[druk.length-1];if(vorig===i-1&&l){l.g.push(...g.slice(1));l.L+=net.E.len[w];l.w.push(w)}else druk.push({c:0,weg:true,g:g.slice(),L:net.E.len[w],w:[w]});vorig=i});
   const rang=q=>q.toe?7:q.voet?6:q.weg?3.5:q.langs?2.5:q.c;
-  twijfels=s.filter(q=>q.c>=3&&q.L>=80||q.c===2&&q.L>=400).concat(lopen,nieuw.pad.filter(e=>net.E.toe[e>>1]).map(e=>({c:0,toe:true,L:net.E.len[e>>1],w:[e>>1],g:lijnVan([e])})),druk.filter(q=>q.L>=60),teLang(net,nieuw.pad).map(q=>({c:0,langs:true,L:q.L,w:q.w,g:q.p.reduce((a,e)=>{let g=net.E.geo[e>>1];if(e&1)g=g.slice().reverse();return a.concat(a.length?g.slice(1):g)},[])}))).sort((a,b)=>rang(b)-rang(a)||b.L-a.L);ti=0;
-  $("twijfel").hidden=!twijfels.length;$("twijfel").textContent=twijfels.length===1?"Bekijk 1 twijfelstuk op de kaart":"Bekijk "+twijfels.length+" twijfelstukken op de kaart";
+  twijfels=s.filter(q=>q.c>=3&&q.L>=80||q.c===2&&q.L>=400).concat(lopen,nieuw.pad.filter(e=>net.E.toe[e>>1]).map(e=>({c:0,toe:true,L:net.E.len[e>>1],w:[e>>1],g:lijnVan([e])})),druk.filter(q=>q.L>=60),teLang(net,nieuw.pad).map(q=>({c:0,langs:true,L:q.L,w:q.w,g:q.p.reduce((a,e)=>{let g=net.E.geo[e>>1];if(e&1)g=g.slice().reverse();return a.concat(a.length?g.slice(1):g)},[])}))).sort((a,b)=>rang(b)-rang(a)||b.L-a.L).filter(q=>!q.w.every(w=>net.E.laat[w]));ti=0;
+  toonTel();
   const pc=x=>Math.round(x*100)+"%";
   $("tb").innerHTML=KLAS.map(([k,n],i)=>'<tr><td><i class="k" style="background:var(--'+k+')"></i>'+n+'</td><td>'+km(orig.k[i])+'</td><td>'+km(nieuw.k[i])+'</td></tr>').join("")
     +'<tr class="tot"><td>Totaal (km)</td><td>'+km(orig.L)+'</td><td>'+km(nieuw.L)+'</td></tr><tr class="tot"><td>Onverhard</td><td>'+pc(orig.u)+'</td><td>'+pc(nieuw.u)+'</td></tr><tr><td>Enkel fietsers, geen auto\'s</td><td>'+km(orig.fp)+'</td><td>'+km(nieuw.fp)+'</td></tr><tr><td>Afgescheiden fietspad langs grote weg</td><td>'+km(orig.lg)+'</td><td>'+km(nieuw.lg)+'</td></tr><tr><td>Op grote weg zelf</td><td>'+km(orig.gw)+'</td><td>'+km(nieuw.gw)+'</td></tr>'+(nieuw.tv>=1?'<tr><td>Afstappen, te voet</td><td></td><td>'+Math.max(1,Math.round(nieuw.tv))+'&nbsp;m</td></tr>':'');
@@ -1701,6 +1705,7 @@ $("dag").value=vandaag();
 ["pct","cor","cap","dag"].forEach(i=>$(i).onchange=herreken);
 $("go").onclick=reken;
 const lStuk=L.layerGroup().addTo(kaart);let terugY=0;
+function toonTel(){$("twijfel").hidden=!twijfels.length;$("twijfel").textContent=twijfels.length===1?"Bekijk 1 twijfelstuk op de kaart":"Bekijk "+twijfels.length+" twijfelstukken op de kaart";}
 function toonStuk(){
   if(!twijfels.length){sluitKijk();return}
   ti=(ti+twijfels.length)%twijfels.length;const q=twijfels[ti];lStuk.clearLayers();kaart.closePopup();
@@ -1718,9 +1723,16 @@ $("kVorig").onclick=()=>{ti--;toonStuk()};$("kVolg").onclick=()=>{ti++;toonStuk(
 addEventListener("keydown",e=>{if($("kijk").hidden)return;if(e.key==="Escape")sluitKijk()});
 document.querySelectorAll("#kijk .oord button").forEach(b=>b.onclick=async()=>{
   if(bezig||!twijfels.length)return;const q=twijfels[ti],i=ti,v=b.dataset.v;
+  const midden=w=>{const m=verdicht(net.E.geo[w],5);return m[m.length>>1]};
+  if(v==="vermijd")laat=laat.filter(z=>!q.w.includes(dichtsteWeg(net,z[0],z[1]).i));
+  else{for(const w of q.w)if(!net.E.laat[w])laat.push(midden(w).slice(0,2));laatBasis={p:nieuw.punten,via:JSON.stringify(via)}}
   // een stuk kan uit meerdere weggedeelten bestaan: elk krijgt het oordeel
-  for(const w of q.w){const g=net.E.geo[w],m=verdicht(g,5),z=m[m.length>>1];eigen=eigen.filter(o=>dichtsteWeg(net,o.la,o.lo).i!==w);eigen.push({la:+z[0].toFixed(6),lo:+z[1].toFixed(6),v})}
-  const ok=bewaarEigen();$("kNr").textContent="Route wordt aangepast…";
+  if(v!=="laat")for(const w of q.w){const z=midden(w);eigen=eigen.filter(o=>dichtsteWeg(net,o.la,o.lo).i!==w);eigen.push({la:+z[0].toFixed(6),lo:+z[1].toFixed(6),v})}
+  const ok=bewaarEigen();
+  if(v!=="vermijd"){ // de route blijft zoals ze is
+    for(const w of q.w)if(!net.E.laat[w]){net.E.laat[w]=1;net.E.laatN+=net.E.len[w]}
+    twijfels=twijfels.filter(x=>!x.w.every(w=>net.E.laat[w]));toonTel();ti=Math.min(i,twijfels.length-1);toonStuk();if(twijfels.length)$("kNr").textContent=(v==="goed"?"Onthouden, blijft in de route. ":"Blijft in de route. ")+$("kNr").textContent;toonEigen();if(!ok)$("kNr").textContent+=". Je browser kon dit niet bewaren.";return}
+  $("kNr").textContent="Route wordt aangepast…";
   await reken();if(!nieuw||!twijfels.length){sluitKijk();return}
   const nog=twijfels.findIndex(x=>x.w.some(y=>q.w.includes(y)));
   ti=nog<0?Math.min(i,twijfels.length-1):Math.min(nog+1,twijfels.length-1);toonStuk();
@@ -1728,9 +1740,13 @@ document.querySelectorAll("#kijk .oord button").forEach(b=>b.onclick=async()=>{
   if(!ok)$("kNr").textContent+=". Je browser kon dit niet bewaren.";
 });
 function toonEigen(){
+  const n=eigen.length,aan=n>0&&kaart.hasLayer(lEigen);if(!n)lEigen.remove();
+  $("mijn").hidden=!n;$("mWis").hidden=!aan;$("mToon").setAttribute("aria-pressed",aan);$("mToon").textContent=aan?"Verberg mijn oordelen":"Toon mijn oordelen ("+n+")";
   lEigen.clearLayers();
   eigen.forEach(o=>L.circleMarker([o.la,o.lo],{radius:8,color:"#fff",weight:2,fillOpacity:1,fillColor:o.v==="vermijd"?"#222":kleur(o.v==="goed"?KL.U:o.v==="mul"?KL.Z:KL.M),bubblingMouseEvents:false}).on("click",()=>vraagOordeel(o.la,o.lo,o)).addTo(lEigen));
 }
+$("mToon").onclick=()=>{if(kaart.hasLayer(lEigen))lEigen.remove();else{lEigen.addTo(kaart);if(innerWidth<=760)scrollTo(0,0)}toonEigen()};
+$("mWis").onclick=()=>{if(bezig||!confirm("Al je oordelen over wegen wissen?"))return;eigen=[];const ok=bewaarEigen();kaart.closePopup();toonEigen();if(nieuw)reken();if(!ok)status("Je browser kon dit niet bewaren.",true)};
 function vraagOordeel(la,lo,oud){
   const d=document.createElement("div");d.className="oordeel";d.innerHTML="<b>"+(oud?"Jij gaf aan: "+OORDEEL[oud.v].toLowerCase():"Wat wil je met dit stuk?")+"</b>";
   const knop=(t,f)=>{const b=document.createElement("button");b.className="licht";b.textContent=t;b.onclick=()=>{f();const ok=bewaarEigen();kaart.closePopup();toonEigen();reken().then(()=>{if(!ok)status("Dit oordeel geldt nu, maar je browser kon het niet bewaren.",true)})};d.append(b)};
@@ -1744,7 +1760,7 @@ function vraagOordeel(la,lo,oud){
 let via=[],viaKey="",basis=null;const lVia=L.layerGroup().addTo(kaart);
 function toonVia(){lVia.clearLayers();via.forEach((q,i)=>L.marker(q,{keyboard:false,title:"Viapunt",icon:L.divIcon({className:"stp vp",iconSize:[26,26],html:"V"})}).on("click",()=>{
   const d=document.createElement("div");d.className="oordeel";d.innerHTML="<b>Viapunt</b>";const b=document.createElement("button");b.className="licht";b.textContent="Verwijder";b.onclick=()=>{kaart.closePopup();if(bezig)return;via.splice(i,1);toonVia();reken()};d.append(b);L.popup({minWidth:150}).setLatLng(q).setContent(d).openOn(kaart)}).addTo(lVia))}
-function wisVia(){via=[];viaKey="";basis=null;lVia.clearLayers()}
+function wisVia(){laat=[];laatBasis=null;via=[];viaKey="";basis=null;lVia.clearLayers()}
 function naarVia(q){
   if(bezig)return;
   if(vast){ // eigen route: het punt komt tussen de aangetikte punten
@@ -1858,6 +1874,20 @@ async function legRoute(pt,los){ // kortste rustige route langs alle punten; daa
   throw Error("Ik vind geen doorlopende weg tussen al je punten. Zet een extra punt, bijvoorbeeld bij een brug.");
 }
 /* bij een eigen route blijven de aangetikte punten verplicht */
+function poortenLaat(net,stap,r){ // stukken die moeten blijven worden verplichte doorgangen, in de volgorde van de route waarop ze gekozen zijn
+  if(!net.E.laatN||!laatBasis||laatBasis.via!==JSON.stringify(via))return null;
+  const p=laatBasis.p,bij=q=>{let m=1e9,k=0;for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],kx=Math.cos(q[0]*D2),ax=(a[1]-q[1])*kx,ay=a[0]-q[0],dx=(b[1]-a[1])*kx,dy=b[0]-a[0],n=dx*dx+dy*dy;let t=n?-(ax*dx+ay*dy)/n:0;t=t<0?0:t>1?1:t;const e=Math.hypot(ax+t*dx,ay+t*dy);if(e<m-1e-9){m=e;k=i-1+t}}return {k,m:m*111000}};
+  const E=net.E,vast=[];
+  for(let i=0;i<net.M;i++)if(E.laat[i]){const g=E.geo[i],f=x=>{let d=E.len[i]*x;for(let j=1;j<g.length;j++){const l=afst(...g[j-1],...g[j]);if(d<=l&&l)return [g[j-1][0]+(g[j][0]-g[j-1][0])*d/l,g[j-1][1]+(g[j][1]-g[j-1][1])*d/l];d-=l}return g[g.length-1]};
+    const a=bij(f(.3)),b=bij(f(.7));if(a.m>15||b.m>15)continue;const heen=a.k<=b.k;vast.push({k:Math.min(a.k,b.k),n:heen?[E.a[i],E.b[i]]:[E.b[i],E.a[i]]})}
+  if(net.via)for(const n of net.via)vast.push({k:bij([net.la[n],net.lo[n]]).k,n:[n]});
+  if(!vast.length)return null;vast.sort((x,y)=>x.k-y.k);
+  const uit=[],zet=l=>{const v=uit[uit.length-1];if(!(v&&v.length===1&&l.length===1&&v[0]===l[0]))uit.push(l)};let k0=0,eerst=true;
+  const tussen=k1=>{const d=p.slice(Math.ceil(k0),Math.floor(k1)+1);if(d.length<2)return [];return maakPoorten(net,d,stap,r)};
+  for(const x of vast){const t=tussen(x.k);if(eerst){zet(t.length?t[0]:maakPoorten(net,p.slice(0,2),stap,r)[0]);eerst=false}t.slice(1,-1).forEach(zet);x.n.forEach(n=>zet([n]));k0=x.k}
+  const t=tussen(p.length-1);t.slice(1,-1).forEach(zet);zet(maakPoorten(net,p.slice(-2),stap,r).pop());
+  return uit;
+}
 function poortenVoor(net,stap,r){
   net.via=new Set();
   if(!vast&&!via.length)return maakPoorten(net,route,stap,r);
@@ -1882,7 +1912,7 @@ kaart.on("click",e=>{
   // zet het punt op de weg zelf, zodat het later hetzelfde stuk terugvindt
   const g=net.E.geo[i];let b=null,bm=1e9;for(const q of verdicht(g,5)){const a=afst(e.latlng.lat,e.latlng.lng,q[0],q[1]);if(a<bm){bm=a;b=q}}
   if(net.E.ban[i]){L.popup({minWidth:170}).setLatLng(b).setContent(net.E.stap[i]?'<b>Hier mag je niet fietsen</b><br>De app stuurt je hier hoogstens kort te voet door.':'<b>Hier mag je niet fietsen</b><br>De app gebruikt deze weg nooit.').openOn(kaart);return}
-  if(net.E.geo[i].length)vraagOordeel(b[0],b[1]);
+  if(net.E.geo[i].length){const o=eigen.find(o=>{const d=dichtsteWeg(net,o.la,o.lo);return d.i===i&&d.m<25});vraagOordeel(b[0],b[1],o)}
 });
 toonEigen();
 let gpxNaam="",naamKlaar=Promise.resolve();
